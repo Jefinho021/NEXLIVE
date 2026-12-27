@@ -65,3 +65,16 @@ Observações:
 
 ### Controle remoto NEXLINK (beta)
 Depois que o segundo celular conectar e iniciar o envio de câmera/tela, o canal de dados WebRTC libera os botões de controle remoto. O segundo aparelho pode trocar a cena do estúdio principal entre Gameplay, Começando, Conversando e Já volto. O comando altera a prévia de cena no painel; ele ainda não controla um encoder de transmissão real.
+
+
+## Publicar a versão instalável (PWA) no GitHub Pages
+
+O workflow `.github/workflows/deploy-pages.yml` publica somente os arquivos da interface (não publica o servidor nem segredos).
+
+1. No GitHub, abra **Settings → Pages**.
+2. Em **Build and deployment → Source**, selecione **GitHub Actions**.
+3. Abra **Actions** e execute **Publicar NEXLIVE no GitHub Pages**, ou faça um novo commit na branch `main`.
+4. Quando o deploy terminar, abra o endereço exibido no job de publicação.
+5. No Android/Chrome, abra o endereço, toque no menu ⋮ e escolha **Instalar app** ou **Adicionar à tela inicial**.
+
+A versão PWA instala a interface e mantém os arquivos públicos em cache. Ela não ativa transmissões RTMP, pagamentos Pix reais, login de usuários ou saques.

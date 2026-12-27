@@ -52,7 +52,7 @@ $("simulate").addEventListener("click", () => {
     $("donationResult").textContent = "Digite um valor maior que zero.";
     return;
   }
-  const fee = amount <= 5 ? 0 : amount * 0.025;
+  const fee = amount <= 5 ? 0 : amount * 0.02;
   $("donationResult").textContent = "Simulação: apoio de " + amount.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) +
     " · taxa ilustrativa NEXLIVE: " + fee.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) +
     ". Nenhum dinheiro foi movimentado.";

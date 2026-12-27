@@ -64,7 +64,7 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
 (() => {
   const el = id => document.getElementById(id);
   const status = message => { if (el("pairStatus")) el("pairStatus").textContent = message; };
-  let socket = null, pc = null, localStream = null, room = "", role = "", channel = null;
+  let socket = null, pc = null, localStream = null, room = "", role = "", channel = null, pendingOffer = null, pendingCandidates = [];
   const config = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
   function signalUrl() {
     const value = el("signalUrl").value.trim();
@@ -85,16 +85,17 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
         try {
           if (msg.type === "joined") status("Conectado à sala " + room + ". " + (role === "host" ? "Aguardando o segundo celular." : "Aguardando o celular principal."));
           if (msg.type === "peer-joined" && role === "host") {
+            pc.addTransceiver("video", { direction: "recvonly" });
+            pc.addTransceiver("audio", { direction: "recvonly" });
             const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
             send({ type: "offer", description: pc.localDescription });
           }
           if (msg.type === "offer" && role === "guest") {
-            await pc.setRemoteDescription(msg.description);
-            const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
-            send({ type: "answer", description: pc.localDescription });
+            pendingOffer = msg.description;
+            status("Celular principal encontrado. Toque em Enviar câmera ou Compartilhar tela.");
           }
           if (msg.type === "answer" && role === "host") await pc.setRemoteDescription(msg.description);
-          if (msg.type === "candidate" && msg.candidate && pc) await pc.addIceCandidate(msg.candidate);
+          if (msg.type === "candidate" && msg.candidate && pc) { if (pc.remoteDescription) await pc.addIceCandidate(msg.candidate); else pendingCandidates.push(msg.candidate); }
           if (msg.type === "peer-left") status("O outro celular saiu da conexão.");
           if (msg.type === "error") status(msg.message || "Erro na sala.");
         } catch (e) { status("Falha na conexão de vídeo: " + e.message); }
@@ -136,13 +137,20 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
     catch (e) { status(e.message); }
   });
   async function publish(stream) {
-    if (!pc || role !== "guest") { stream.getTracks().forEach(t => t.stop()); status("No segundo celular, conecte-se à sala como convidado primeiro."); return; }
-    if (localStream) localStream.getTracks().forEach(t => pc.removeTrack(pc.getSenders().find(s => s.track === t)));
+    if (!pc || role !== "guest" || !pendingOffer) { stream.getTracks().forEach(t => t.stop()); status("No segundo celular, conecte-se à sala e aguarde o celular principal."); return; }
+    if (localStream) localStream.getTracks().forEach(t => t.stop());
     localStream = stream;
-    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+    await pc.setRemoteDescription(pendingOffer);
+    const senders = pc.getSenders();
+    for (const track of stream.getTracks()) {
+      const sender = senders.find(item => item.track && item.track.kind === track.kind) || pc.getTransceivers().find(item => item.receiver.track.kind === track.kind)?.sender;
+      if (sender) await sender.replaceTrack(track);
+    }
+    for (const candidate of pendingCandidates) await pc.addIceCandidate(candidate);
+    pendingCandidates = [];
+    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    send({ type: "answer", description: pc.localDescription });
     status("Enviando vídeo do segundo celular…");
-    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
-    send({ type: "offer", description: pc.localDescription });
   }
   el("sendCamera").addEventListener("click", async () => {
     try { await publish(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true })); }
@@ -157,7 +165,7 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   el("stopPair").addEventListener("click", () => {
     if (localStream) localStream.getTracks().forEach(t => t.stop());
     if (pc) pc.close(); if (socket) socket.close();
-    localStream = null; pc = null; socket = null; channel = null;
+    localStream = null; pc = null; socket = null; channel = null; pendingOffer = null; pendingCandidates = [];
     el("remoteVideo").srcObject = null; el("remoteVideo").hidden = true; el("remotePlaceholder").hidden = false;
     el("stopPair").disabled = true; status("Conexão encerrada.");
   });

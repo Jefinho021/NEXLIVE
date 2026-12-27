@@ -83,7 +83,70 @@ function updateSources(){const enabled=[...document.querySelectorAll("[data-sour
 document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change",updateSources));
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
 let live=false;document.getElementById("startLive").addEventListener("click",e=>{live=!live;e.target.textContent=live?"Parar transmissão teste":"Iniciar transmissão teste";document.getElementById("sceneStatus").textContent=live?"Prévia em modo teste · "+activeScene:"Cena: "+activeScene;});
-let recording=false;document.getElementById("recordBtn").addEventListener("click",e=>{recording=!recording;e.target.textContent=recording?"Parar gravação teste":"Iniciar gravação teste";});
+
+
+
+// NEXLIVE Capture: gravação real no navegador quando a API de captura é suportada.
+(() => {
+  const $r = id => document.getElementById(id);
+  const prepare = $r("prepareRecord"), start = $r("recordBtn"), pause = $r("pauseRecord"), stop = $r("stopRecord");
+  if (!prepare || !start) return;
+  let capture = null, recorder = null, chunks = [], startedAt = 0, elapsed = 0, ticker = null, paused = false, count = 0;
+  const setStatus = (state, message) => { $r("recordState").textContent = state; $r("recordStatusText").textContent = message; };
+  const formatTime = ms => { const s = Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); };
+  const updateTimer = () => $r("recordTimer").textContent = formatTime(elapsed + (paused ? 0 : Date.now()-startedAt));
+  $r("recordQuality").addEventListener("change", e => $r("recordQualityLabel").textContent = e.target.value+"p · 30 FPS");
+  function clearCapture(){ if(capture) capture.getTracks().forEach(t=>t.stop()); capture=null; $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false; }
+  prepare.addEventListener("click", async () => {
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Tente pelo Chrome atualizado em uma conexão HTTPS.");
+      const videoStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true});
+      const audioMode = $r("recordAudio").value;
+      let tracks = [...videoStream.getVideoTracks()];
+      if (audioMode === "system" || audioMode === "system-mic") tracks.push(...videoStream.getAudioTracks());
+      if (audioMode === "mic" || audioMode === "system-mic") {
+        try { const mic = await navigator.mediaDevices.getUserMedia({audio:true}); tracks.push(...mic.getAudioTracks()); }
+        catch(e) { if(audioMode==="mic") throw e; $r("recordNotice").textContent="Microfone não autorizado; a captura seguirá sem ele. "+e.message; }
+      }
+      capture = new MediaStream(tracks);
+      videoStream.getVideoTracks().forEach(track => track.addEventListener("ended", () => { if(recorder?.state==="recording") finishRecording(); }));
+      const preview=$r("recordPreview"); preview.srcObject=capture; preview.hidden=false; $r("recordPlaceholder").hidden=true;
+      start.disabled=false; setStatus("CAPTURA PRONTA","Pronta para gravar");
+      $r("recordNotice").textContent="Captura preparada. O navegador pode não permitir áudio interno em alguns celulares.";
+    } catch(e) { setStatus("INDISPONÍVEL","Falha ao preparar"); $r("recordNotice").textContent="Não foi possível preparar a captura: "+e.message; }
+  });
+  function startTimer(){ startedAt=Date.now(); ticker=setInterval(updateTimer,500); }
+  function finishRecording(){
+    if(!recorder || recorder.state==="inactive") return;
+    recorder.stop();
+  }
+  start.addEventListener("click", () => {
+    if(!capture) return;
+    try {
+      const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+      recorder = new MediaRecorder(capture, mime ? {mimeType:mime} : undefined); chunks=[];
+      recorder.ondataavailable = e => { if(e.data?.size) chunks.push(e.data); };
+      recorder.onstop = () => {
+        clearInterval(ticker); elapsed += Date.now()-startedAt; updateTimer();
+        const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
+        if(blob.size){ count++; const url=URL.createObjectURL(blob); const item=document.createElement("div"); item.className="record-item";
+          const title=document.createElement("b"); title.textContent="Gravação "+count+" · "+formatTime(elapsed);
+          const size=document.createElement("small"); size.textContent=(blob.size/1048576).toFixed(1)+" MB";
+          const link=document.createElement("a"); link.href=url; link.download="nexlive-gravacao-"+Date.now()+".webm"; link.className="button secondary"; link.textContent="Baixar vídeo";
+          item.append(title,size,link); $r("recordLibrary").prepend(item); $r("recordCount").textContent=count+" VÍDEO(S)";
+        }
+        start.disabled=true; pause.disabled=true; stop.disabled=true; prepare.disabled=false; $r("recordLiveIndicator").hidden=true;
+        setStatus("SALVO","Gravação finalizada"); $r("recordNotice").textContent="Vídeo criado. Toque em Baixar vídeo para salvar no aparelho.";
+        if(capture){capture.getTracks().forEach(t=>t.stop());capture=null;} $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false;
+        elapsed=0; $r("recordTimer").textContent="00:00"; paused=false;
+      };
+      recorder.start(1000); elapsed=0; paused=false; startTimer(); start.disabled=true; pause.disabled=false; stop.disabled=false; prepare.disabled=true; $r("recordLiveIndicator").hidden=false;
+      setStatus("GRAVANDO","Em andamento"); $r("recordNotice").textContent="Gravando. A captura termina se você parar o compartilhamento da tela.";
+    } catch(e){$r("recordNotice").textContent="Não foi possível iniciar a gravação: "+e.message;}
+  });
+  pause.addEventListener("click",()=>{if(!recorder)return;if(!paused){recorder.pause();elapsed+=Date.now()-startedAt;paused=true;clearInterval(ticker);pause.textContent="Retomar";setStatus("PAUSADO","Em pausa");}else{recorder.resume();paused=false;startTimer();pause.textContent="Pausar";setStatus("GRAVANDO","Em andamento");}});
+  stop.addEventListener("click",finishRecording);
+})();
 
 // Navegação das três áreas principais
 document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("click", () => {

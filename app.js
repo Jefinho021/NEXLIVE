@@ -59,8 +59,8 @@ $("simulate").addEventListener("click", () => {
     $("donationResult").textContent = "Digite um valor maior que zero.";
     return;
   }
-  const fee = amount <= 5 ? 0 : amount * 0.02;
-  const streamerNet = amount - fee;
+  const fee = amount <= 5 ? 0 : Math.round(amount * 2) / 100;
+  const streamerNet = Math.round((amount - fee) * 100) / 100;
   const money = value => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
   $("donationResult").textContent = "Simulação: apoio de " + money(amount) +
     " · streamer: " + money(streamerNet) + " · NEXLIVE: " + money(fee) +

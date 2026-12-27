@@ -338,3 +338,102 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
       : document.getElementById(button.dataset.openTab);
   if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
 }));
+
+
+// NEXLIVE Capture Library: guarda os vídeos localmente no IndexedDB para sobreviver ao recarregamento.
+(() => {
+  const DB_NAME = "nexlive-capture-library";
+  const STORE = "recordings";
+  const library = document.getElementById("recordLibrary");
+  const counter = document.getElementById("recordCount");
+  if (!library || !("indexedDB" in window)) return;
+  let db;
+  const openDB = () => new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: "id" });
+    };
+    request.onsuccess = () => { db = request.result; resolve(db); };
+    request.onerror = () => reject(request.error);
+  });
+  const transaction = (mode, work) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const store = tx.objectStore(STORE);
+    const result = work(store);
+    tx.oncomplete = () => resolve(result?.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  const fmt = ms => {
+    const seconds = Math.floor(ms / 1000);
+    return String(Math.floor(seconds / 60)).padStart(2,"0") + ":" + String(seconds % 60).padStart(2,"0");
+  };
+  const render = item => {
+    const row = document.createElement("div"); row.className = "record-item"; row.dataset.recordId = item.id;
+    const title = document.createElement("b"); title.textContent = item.name;
+    const size = document.createElement("small"); size.textContent = (item.blob.size / 1048576).toFixed(1) + " MB · salvo neste aparelho";
+    const download = document.createElement("a"); download.className = "button secondary"; download.textContent = "Baixar vídeo";
+    const url = URL.createObjectURL(item.blob); download.href = url; download.download = item.fileName;
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "button ghost"; remove.textContent = "Excluir";
+    remove.addEventListener("click", async () => {
+      try {
+        await transaction("readwrite", store => store.delete(item.id));
+        URL.revokeObjectURL(url); row.remove(); updateCount();
+        if (!library.querySelector(".record-item")) showEmpty();
+      } catch { size.textContent = "Não foi possível excluir este vídeo."; }
+    });
+    row.append(title, size, download, remove); library.prepend(row);
+  };
+  const showEmpty = () => {
+    if (library.querySelector(".empty-record")) return;
+    const empty = document.createElement("div"); empty.className = "empty-record";
+    empty.innerHTML = '<span>▣</span><b>Nenhuma gravação ainda</b><small>Gravações salvas neste aparelho aparecerão aqui.</small>';
+    library.append(empty);
+  };
+  const updateCount = () => {
+    if (counter) counter.textContent = library.querySelectorAll(".record-item").length + " VÍDEO(S)";
+  };
+  async function load() {
+    await openDB();
+    const all = await transaction("readonly", store => store.getAll());
+    library.querySelectorAll(".record-item").forEach(x => x.remove());
+    (all || []).sort((a,b) => b.createdAt - a.createdAt).forEach(render);
+    if (!all?.length) showEmpty();
+    updateCount();
+  }
+  const observer = new MutationObserver(async mutations => {
+    for (const mutation of mutations) for (const node of mutation.addedNodes) {
+      if (!(node instanceof HTMLElement) || !node.classList.contains("record-item") || node.dataset.persisted) continue;
+      const link = node.querySelector('a[download]');
+      if (!link?.href.startsWith("blob:")) continue;
+      node.dataset.persisted = "pending";
+      try {
+        const blob = await (await fetch(link.href)).blob();
+        const id = "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2,8);
+        const item = { id, name: node.querySelector("b")?.textContent || "Gravação NEXLIVE", fileName: link.download || "nexlive-video.webm", blob, createdAt: Date.now() };
+        await transaction("readwrite", store => store.put(item));
+        node.dataset.persisted = "yes";
+        node.querySelector("small").textContent += " · biblioteca local";
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "button ghost"; remove.textContent = "Excluir";
+        remove.addEventListener("click", async () => {
+          await transaction("readwrite", store => store.delete(id));
+          node.remove(); URL.revokeObjectURL(link.href); updateCount();
+          if (!library.querySelector(".record-item")) showEmpty();
+        });
+        node.append(remove);
+        updateCount();
+      } catch {
+        node.dataset.persisted = "failed";
+        const note = document.createElement("small"); note.textContent = "Não foi possível salvar permanentemente; baixe o vídeo antes de sair.";
+        node.append(note);
+      }
+    }
+  });
+  observer.observe(library, { childList: true });
+  load().catch(() => {
+    const note = document.createElement("p"); note.className = "notice";
+    note.textContent = "Biblioteca permanente indisponível neste navegador. Baixe os vídeos após gravar.";
+    library.prepend(note);
+  });
+})();

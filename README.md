@@ -43,3 +43,20 @@ A interface WebRTC foi adicionada para parear um celular principal e um segundo 
 4. No primeiro celular, toque em **Criar conexão**. No segundo, informe o mesmo código e toque em **Conectar segundo celular**.
 
 O servidor apenas encaminha mensagens de sinalização; o vídeo é ponto a ponto via WebRTC. Em redes restritas, pode ser necessário configurar TURN. Não há ainda composição dessa fonte no encoder/RTMP, captura de tela garantida em Android, autenticação de conta ou gravação. O botão de tela depende do suporte do navegador; a versão Android robusta precisará de MediaProjection nativo.
+
+
+## Publicar o servidor NEXLINK no Render
+
+O repositório inclui `render.yaml` para configurar o servidor de sinalização.
+
+1. Entre em https://render.com e conecte sua conta GitHub.
+2. Escolha **New → Blueprint** e selecione o repositório `Jefinho021/NEXLIVE`.
+3. O Render deve identificar o arquivo `render.yaml`. Revise e crie o serviço `nexlive-nexlink`.
+4. Aguarde o deploy terminar. Abra o endereço HTTPS gerado pelo Render e confirme que `/health` mostra o serviço como online.
+5. No NEXLIVE, converta o endereço HTTPS do serviço para WSS: troque `https://` por `wss://` e informe esse endereço no campo Servidor de conexão seguro.
+
+Observações:
+- O endereço público só existe depois que você criar o serviço na sua conta Render; não há URL pré-criada neste repositório.
+- O plano gratuito, se disponível para sua conta/região, pode suspender serviços ociosos e ter limites. Para uso contínuo, confira os preços e limites atuais do Render.
+- O servidor encaminha apenas sinalização WebRTC; não recebe nem retransmite o vídeo para Kick/Twitch.
+- Esta etapa não configura TURN, autenticação de usuários ou integração do vídeo com o encoder. Não use para produção pública sem essas proteções.

@@ -23,7 +23,7 @@ $("checkStream").addEventListener("click", () => {
     const name = $("customPlatformName").value.trim();
     const url = $("customPlatformUrl").value.trim();
     const key = $("customPlatformKey").value.trim();
-    if (!name || !/^rtmps?:\\/\\//i.test(url) || !key) {
+    if (!name || !/^rtmps?:\/\//i.test(url) || !key) {
       $("customDestinationList").textContent = "Informe nome, endereço RTMP/RTMPS válido e chave.";
       return;
     }

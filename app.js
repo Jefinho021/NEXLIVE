@@ -100,7 +100,11 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
   prepare.addEventListener("click", async () => {
     try {
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Tente pelo Chrome atualizado em uma conexão HTTPS.");
-      const videoStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true});
+      const selectedQuality = Number($r("recordQuality").value || 720);
+      const videoStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: selectedQuality === 1080 ? 1920 : 1280 }, height: { ideal: selectedQuality === 1080 ? 1080 : 720 } },
+        audio: true
+      });
       const audioMode = $r("recordAudio").value;
       let tracks = [...videoStream.getVideoTracks()];
       if (audioMode === "system" || audioMode === "system-mic") tracks.push(...videoStream.getAudioTracks());
@@ -124,10 +128,12 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
     if(!capture) return;
     try {
       const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
-      recorder = new MediaRecorder(capture, mime ? {mimeType:mime} : undefined); chunks=[];
+      const quality = Number($r("recordQuality").value || 720);
+      const recorderOptions = { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: quality === 1080 ? 6000000 : 3000000, audioBitsPerSecond: 128000 };
+      recorder = new MediaRecorder(capture, recorderOptions); chunks=[];
       recorder.ondataavailable = e => { if(e.data?.size) chunks.push(e.data); };
       recorder.onstop = () => {
-        clearInterval(ticker); elapsed += Date.now()-startedAt; updateTimer();
+        clearInterval(ticker); if (!paused) elapsed += Date.now()-startedAt; updateTimer();
         const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
         if(blob.size){ count++; const url=URL.createObjectURL(blob); const item=document.createElement("div"); item.className="record-item";
           const title=document.createElement("b"); title.textContent="Gravação "+count+" · "+formatTime(elapsed);
@@ -136,7 +142,7 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
           item.append(title,size,link); $r("recordLibrary").prepend(item); $r("recordCount").textContent=count+" VÍDEO(S)";
         }
         start.disabled=true; pause.disabled=true; stop.disabled=true; prepare.disabled=false; $r("recordLiveIndicator").hidden=true;
-        setStatus("SALVO","Gravação finalizada"); $r("recordNotice").textContent="Vídeo criado. Toque em Baixar vídeo para salvar no aparelho.";
+        setStatus("SALVO","Gravação finalizada"); $r("recordNotice").textContent="Vídeo criado em WebM ("+(Number($r("recordQuality").value)===1080?"1080p":"720p")+" alvo). A resolução final depende do navegador. Toque em Baixar vídeo para salvar no aparelho.";
         if(capture){capture.getTracks().forEach(t=>t.stop());capture=null;} $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false;
         elapsed=0; $r("recordTimer").textContent="00:00"; paused=false;
       };

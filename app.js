@@ -41,3 +41,20 @@ document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
 let live=false;document.getElementById("startLive").addEventListener("click",e=>{live=!live;e.target.textContent=live?"Parar transmissão teste":"Iniciar transmissão teste";document.getElementById("sceneStatus").textContent=live?"Prévia em modo teste · "+activeScene:"Cena: "+activeScene;});
 let recording=false;document.getElementById("recordBtn").addEventListener("click",e=>{recording=!recording;e.target.textContent=recording?"Parar gravação teste":"Iniciar gravação teste";});
+
+// Navegação das três áreas principais
+document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("click", () => {
+  document.querySelectorAll(".main-tab").forEach(item => {
+    item.classList.remove("active");
+    item.setAttribute("aria-selected","false");
+  });
+  document.querySelectorAll(".tab-panel").forEach(panel => {
+    panel.classList.remove("active");
+    panel.hidden = true;
+  });
+  tab.classList.add("active");
+  tab.setAttribute("aria-selected","true");
+  const panel = document.getElementById(tab.dataset.tab);
+  panel.hidden = false;
+  panel.classList.add("active");
+}));

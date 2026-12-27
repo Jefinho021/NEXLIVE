@@ -10,7 +10,7 @@ on:
       - "app.js"
       - "package.json"
       - "capacitor.config.json"
-      - ".github/workflows/android-apk.yml"
+      - "assets/**"\n      - "scripts/**"\n      - ".github/workflows/android-apk.yml"
 
 jobs:
   build:
@@ -46,7 +46,7 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
-      - name: Build debug APK
+      - name: Apply NEXLIVE launcher icon\n        run: |\n          npm install --no-save sharp\n          node scripts/generate-icons.js\n\n      - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
 

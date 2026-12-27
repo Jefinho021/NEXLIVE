@@ -48,6 +48,9 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
+      - name: Configure native Android screen capture
+        run: node scripts/setup-native-capture.js
+
       - name: Apply NEXLIVE launcher icon
         run: |
           npm install --no-save sharp

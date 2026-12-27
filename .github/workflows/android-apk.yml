@@ -7,7 +7,8 @@ on:
     paths:
       - "index.html"
       - "style.css"
-      - "app.js"\n      - "nex-pet.js"
+      - "app.js"
+      - "nex-pet.js"
       - "package.json"
       - "capacitor.config.json"
       - "assets/**"

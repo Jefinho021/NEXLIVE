@@ -27,32 +27,3 @@
 .quick-actions{width:90%;margin:0 auto 26px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.quick-card{min-height:125px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:13px 7px;background:linear-gradient(145deg,#19192c,#10101d);border:1px solid #40305f;border-radius:15px;color:#fff;cursor:pointer;transition:transform .18s,border-color .18s}.quick-card:hover{transform:translateY(-3px);border-color:#a855f7}.quick-icon{font-size:32px;line-height:1.1;font-weight:900}.quick-icon.red{color:#ff315b}.quick-icon.purple{color:#a855f7}.quick-icon.gold{color:#fbbf24}.quick-icon.cyan{color:#22d3ee}.quick-icon.green{color:#22c55e}.quick-card strong{font-size:13px}.quick-card small{font-size:10px;color:#aaaac2;text-align:center}
 @media(max-width:760px){.topbar{height:64px}.brand-tagline{display:none}.home-hero{width:calc(100% - 28px);min-height:210px;padding:17px 16px;grid-template-columns:1.12fr .88fr;gap:2px;margin:16px auto 13px}.home-hero h1{font-size:29px;letter-spacing:-1.5px}.home-hero .sub{font-size:10px;line-height:1.45}.home-hero .eyebrow{font-size:8px;letter-spacing:1.5px}.home-hero-art{min-height:150px}.hero-n{font-size:105px}.hero-glow{width:130px;height:130px}.home-hero-art strong{font-size:7px;letter-spacing:1px}.quick-actions{width:calc(100% - 28px);grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:18px}.quick-card{min-height:102px;padding:9px 3px;border-radius:12px;gap:6px}.quick-icon{font-size:24px}.quick-card strong{font-size:10px}.quick-card small{font-size:8px;line-height:1.25}.app-section{padding-top:15px}}
 @media(max-width:390px){.quick-actions{grid-template-columns:repeat(3,minmax(0,1fr))}.quick-card{min-height:95px}.home-hero{grid-template-columns:1fr .7fr}.hero-n{font-size:85px}}
-
-
-/* Identidade oficial NEXLIVE: símbolo vetorial sem marca-d'água */
-.brand{display:inline-flex;align-items:center;gap:3px}
-.brand-mark{width:36px;height:36px;margin-right:7px;padding:3px;background:linear-gradient(135deg,#241747,#102a38);border:1px solid #6b52a5;box-shadow:0 0 20px #8b5cf633}
-.brand-mark svg{width:100%;height:100%;display:block}
-.home-hero-art{position:relative;min-height:290px;border:1px solid #514078;border-radius:24px;background:radial-gradient(ellipse at 50% 42%,#2b1c52 0,#111322 67%);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;overflow:hidden;box-shadow:0 25px 70px #0008}
-.hero-logo-symbol{position:relative;z-index:1;width:138px;height:138px;display:grid;place-items:center;filter:drop-shadow(0 0 22px #8b5cf666)}
-.hero-logo-symbol svg{width:100%;height:100%}
-.hero-wordmark{position:relative;z-index:1;font-size:28px;font-weight:900;letter-spacing:2px}
-.hero-wordmark span{color:var(--cyan)}
-.home-hero-art>small{position:relative;z-index:1;font-size:9px;letter-spacing:3px;color:#c9c1e8}
-.hero-glow{position:absolute;width:230px;height:230px;border-radius:50%;background:#8b5cf622;filter:blur(38px)}
-@media(max-width:760px){.home-hero-art{min-height:235px}.hero-logo-symbol{width:112px;height:112px}.hero-wordmark{font-size:24px}}
-
-
-/* Crowned NEXLIVE brand treatment inspired by approved reference */
-.brand-mark{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;padding:2px;margin-right:6px;background:radial-gradient(circle,#35165c,#0b0b18 72%);border:1px solid #8b5cf6;border-radius:12px;box-shadow:0 0 18px #9333ea55}
-.brand-mark svg{width:100%;height:100%}
-.home-hero-art{position:relative;min-height:340px;border:1px solid #5b3c8f;border-radius:24px;background:linear-gradient(135deg,#05040b,#10091e 52%,#03121b);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;overflow:hidden;box-shadow:0 22px 65px #0009}
-.hero-crown-mark{z-index:1;color:#d8a4ff;font-size:52px;line-height:1;text-shadow:0 0 22px #a855f7}
-.hero-logo-symbol{position:relative;z-index:1;width:min(72%,250px);height:150px;filter:drop-shadow(0 0 18px #9333ea77)}
-.hero-logo-symbol svg{width:100%;height:100%}
-.hero-wordmark{z-index:1;font-size:clamp(30px,5vw,48px);font-weight:1000;letter-spacing:2px;font-style:italic;text-shadow:0 0 20px #9333ea55}
-.hero-wordmark span{background:linear-gradient(90deg,#c084fc,#8b5cf6,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
-.home-hero-art>small{z-index:1;color:#eee5ff;letter-spacing:3px;font-size:10px;font-weight:800}
-.hero-modules{z-index:1;display:flex;gap:20px;color:#9eeeff;font-size:11px;font-weight:800;letter-spacing:1px;margin-top:8px}
-.hero-glow{position:absolute;width:280px;height:280px;border-radius:50%;background:#8b5cf633;filter:blur(55px)}
-@media(max-width:760px){.home-hero-art{min-height:280px}.hero-logo-symbol{height:120px}.hero-crown-mark{font-size:42px}}

@@ -477,3 +477,7 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
     library.prepend(note);
   });
 })();
+
+
+// NEXLIVE PWA: permite instalar o app no Android e manter a interface disponível offline.
+// O cache guarda apenas arquivos públicos da interface; nunca chaves, senhas ou dados financeiros.

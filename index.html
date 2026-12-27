@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090914"><meta name="description" content="NEXLIVE — sua central gamer de transmissões.">
+  <title>NEXLIVE — Stream without limits</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">N</span>NEX<span>LIVE</span></a><nav><a href="#studio">Studio</a><a href="#pix">NEX Pix</a><a href="#extras">Extras</a></nav><span class="status"><i></i> MODO DEMO</span></header>
+<main>
+<section class="hero"><div><p class="eyebrow">SUA LIVE. SUAS REGRAS.</p><h1>Entre ao vivo.<br><span>Vá além.</span></h1><p class="sub">Uma central para organizar suas transmissões, comunidade e apoio dos fãs.</p><a class="button primary" href="#studio">Abrir meu Studio</a></div><div class="hero-card"><div class="live-tag"><i></i> PREVIEW</div><div class="orb">N</div><h2>STREAM WITHOUT LIMITS.</h2><p>O próximo nível começa aqui.</p><div class="bars"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div></div></section>
+<section class="section" id="studio"><div class="section-head"><div><p class="eyebrow">PAINEL DO CRIADOR</p><h2>NEXLIVE Studio</h2></div><span class="pill">Configuração inicial</span></div>
+<div class="grid">
+<article class="panel wide"><h3>Configurar transmissão</h3><p class="muted">Conecte seu software de transmissão quando o servidor estiver configurado.</p><label>Servidor RTMP<input id="server" placeholder="rtmp://seu-servidor/app"></label><label>Chave da transmissão<input id="streamKey" type="password" placeholder="Sua chave fica privada"></label><div class="actions"><button class="button primary" id="checkStream">Validar campos</button><span id="streamMessage" class="muted" aria-live="polite">Nenhuma conexão ativa.</span></div><p class="notice">Não cole chaves reais em computadores compartilhados. Esta versão ainda não envia vídeo.</p></article>
+<article class="panel"><h3>Destinos</h3><p class="muted">Escolha onde pretende transmitir.</p><label class="check"><input type="checkbox" checked> Kick</label><label class="check"><input type="checkbox"> Twitch</label><label class="check"><input type="checkbox"> TikTok</label><p class="notice">Integrações dependem de acesso/API de cada plataforma.</p></article>
+<article class="panel"><h3>Visão geral</h3><div class="metric"><strong>0</strong><span>Lives ativas</span></div><div class="metric"><strong>0</strong><span>Espectadores</span></div><div class="metric"><strong>R$ 0,00</strong><span>Apoios recebidos</span></div></article>
+<article class="panel" id="pix"><h3>NEX Pix</h3><p class="muted">Simulação de apoio da comunidade.</p><label>Valor do apoio (R$)<input id="donation" type="number" min="0.01" step="0.01" value="10"></label><button class="button secondary" id="simulate">Simular apoio</button><div id="donationResult" class="result" aria-live="polite">Aguardando simulação.</div><p class="notice">Demonstração. Nenhum Pix é cobrado ou transferido.</p></article>
+<article class="panel" id="extras"><div class="feature-icon">✦</div><h3>NEX AI</h3><p class="muted">Assistente para ideias de título, descrição, organização da live e moderação.</p><button class="button ghost" id="aiIdea">Gerar ideia de título</button><div id="aiResult" class="result" aria-live="polite"></div></article>
+<article class="panel"><div class="feature-icon">⌨</div><h3>NEX PET</h3><p class="muted">Um mascote opcional para acompanhar seu setup.</p><label>Escolha seu mascote<select id="pet"><option>NEX Roxinho</option><option>NEX Azul</option><option>NEX Gatinho</option><option>NEX Robô</option></select></label><div class="pet-preview" id="petPreview">◕‿◕ <small>NEX Roxinho</small></div><p class="notice">Prévia visual. Sobreposição com teclado exige um aplicativo próprio.</p></article>
+</div></section>
+<section class="section"><div class="section-head"><div><p class="eyebrow">PRÓXIMAS ETAPAS</p><h2>Construindo por partes</h2></div></div><div class="steps"><div><b>01</b><h3>Interface</h3><p>Base visual e painel do criador.</p></div><div><b>02</b><h3>Vídeo</h3><p>Servidor de ingestão e retransmissão.</p></div><div><b>03</b><h3>Pagamentos</h3><p>Provedor Pix, validação e repasses.</p></div></div></section>
+</main><footer>© 2026 NEXLIVE · Projeto em desenvolvimento · <span>STREAM WITHOUT LIMITS.</span></footer><script src="app.js"></script>
+</body></html>

@@ -60,3 +60,7 @@ Observações:
 - O plano gratuito, se disponível para sua conta/região, pode suspender serviços ociosos e ter limites. Para uso contínuo, confira os preços e limites atuais do Render.
 - O servidor encaminha apenas sinalização WebRTC; não recebe nem retransmite o vídeo para Kick/Twitch.
 - Esta etapa não configura TURN, autenticação de usuários ou integração do vídeo com o encoder. Não use para produção pública sem essas proteções.
+
+
+### Controle remoto NEXLINK (beta)
+Depois que o segundo celular conectar e iniciar o envio de câmera/tela, o canal de dados WebRTC libera os botões de controle remoto. O segundo aparelho pode trocar a cena do estúdio principal entre Gameplay, Começando, Conversando e Já volto. O comando altera a prévia de cena no painel; ele ainda não controla um encoder de transmissão real.

@@ -31,3 +31,14 @@ Esta é uma **interface MVP**, não um serviço de streaming em produção. Aind
 A viabilidade depende das tarifas do provedor, custos, tributos, chargebacks e regras de pagamento.
 
 Projeto em desenvolvimento.
+
+## NEXLINK — dois celulares (primeira etapa)
+A interface WebRTC foi adicionada para parear um celular principal e um segundo aparelho por código de 6 caracteres. O segundo aparelho pode tentar enviar câmera/microfone ou compartilhamento de tela ao principal.
+
+### Servidor de sinalização
+1. Entre na pasta `server` e execute `npm install`.
+2. Defina `PORT` (opcional; padrão 8080) e publique o serviço em uma hospedagem Node que ofereça WebSocket/TLS.
+3. No painel, informe a URL `wss://...` do servidor publicado.
+4. No primeiro celular, toque em **Criar conexão**. No segundo, informe o mesmo código e toque em **Conectar segundo celular**.
+
+O servidor apenas encaminha mensagens de sinalização; o vídeo é ponto a ponto via WebRTC. Em redes restritas, pode ser necessário configurar TURN. Não há ainda composição dessa fonte no encoder/RTMP, captura de tela garantida em Android, autenticação de conta ou gravação. O botão de tela depende do suporte do navegador; a versão Android robusta precisará de MediaProjection nativo.

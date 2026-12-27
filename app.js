@@ -6,6 +6,46 @@ $("checkStream").addEventListener("click", () => {
     ? "Campos preenchidos. Conexão real ainda não está habilitada."
     : "Informe um endereço RTMP válido e uma chave para validar os campos.";
 });
+
+// NEXLIVE Multistream: seleção local de destinos e cadastro visual de RTMP personalizado.
+(() => {
+  const checks = [...document.querySelectorAll(".destination-check")];
+  const summary = $("destinationSummary");
+  const custom = [];
+  function updateSummary() {
+    const selected = checks.filter(x => x.checked).map(x => x.value).concat(custom.map(x => x.name));
+    summary.textContent = selected.length
+      ? selected.length + " destino(s) selecionado(s): " + selected.join(", ") + ". Configuração salva apenas nesta sessão."
+      : "Nenhuma plataforma selecionada.";
+  }
+  checks.forEach(x => x.addEventListener("change", updateSummary));
+  $("addCustomDestination").addEventListener("click", () => {
+    const name = $("customPlatformName").value.trim();
+    const url = $("customPlatformUrl").value.trim();
+    const key = $("customPlatformKey").value.trim();
+    if (!name || !/^rtmps?:\\/\\//i.test(url) || !key) {
+      $("customDestinationList").textContent = "Informe nome, endereço RTMP/RTMPS válido e chave.";
+      return;
+    }
+    custom.push({ name, url, key });
+    const item = document.createElement("div");
+    item.className = "custom-destination-item";
+    const label = document.createElement("span");
+    label.textContent = name + " · RTMP personalizado";
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "button ghost"; remove.textContent = "Remover";
+    remove.addEventListener("click", () => {
+      const index = custom.findIndex(x => x.name === name && x.url === url && x.key === key);
+      if (index >= 0) custom.splice(index, 1);
+      item.remove(); updateSummary();
+    });
+    item.append(label, remove);
+    $("customDestinationList").append(item);
+    $("customPlatformName").value = ""; $("customPlatformUrl").value = ""; $("customPlatformKey").value = "";
+    updateSummary();
+  });
+  updateSummary();
+})();
 $("simulate").addEventListener("click", () => {
   const amount = Number($("donation").value);
   if (!Number.isFinite(amount) || amount <= 0) {

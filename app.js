@@ -58,3 +58,108 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   panel.hidden = false;
   panel.classList.add("active");
 }));
+
+
+// NEXLINK: pareamento WebRTC entre dois aparelhos (vídeo ponto a ponto).
+(() => {
+  const el = id => document.getElementById(id);
+  const status = message => { if (el("pairStatus")) el("pairStatus").textContent = message; };
+  let socket = null, pc = null, localStream = null, room = "", role = "", channel = null;
+  const config = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+  function signalUrl() {
+    const value = el("signalUrl").value.trim();
+    if (!value.startsWith("wss://")) throw new Error("Informe o endereço WSS seguro do servidor NEXLINK.");
+    return value;
+  }
+  function send(data) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("Servidor desconectado.");
+    socket.send(JSON.stringify({ ...data, room }));
+  }
+  function connectSocket() {
+    return new Promise((resolve, reject) => {
+      try { socket = new WebSocket(signalUrl()); } catch (e) { reject(e); return; }
+      socket.onopen = () => resolve();
+      socket.onerror = () => reject(new Error("Não foi possível conectar ao servidor NEXLINK."));
+      socket.onmessage = async event => {
+        let msg; try { msg = JSON.parse(event.data); } catch { return; }
+        try {
+          if (msg.type === "joined") status("Conectado à sala " + room + ". " + (role === "host" ? "Aguardando o segundo celular." : "Aguardando o celular principal."));
+          if (msg.type === "peer-joined" && role === "host") {
+            const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+            send({ type: "offer", description: pc.localDescription });
+          }
+          if (msg.type === "offer" && role === "guest") {
+            await pc.setRemoteDescription(msg.description);
+            const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+            send({ type: "answer", description: pc.localDescription });
+          }
+          if (msg.type === "answer" && role === "host") await pc.setRemoteDescription(msg.description);
+          if (msg.type === "candidate" && msg.candidate && pc) await pc.addIceCandidate(msg.candidate);
+          if (msg.type === "peer-left") status("O outro celular saiu da conexão.");
+          if (msg.type === "error") status(msg.message || "Erro na sala.");
+        } catch (e) { status("Falha na conexão de vídeo: " + e.message); }
+      };
+    });
+  }
+  function preparePeer() {
+    pc = new RTCPeerConnection(config);
+    pc.onicecandidate = event => { if (event.candidate && socket?.readyState === WebSocket.OPEN) send({ type: "candidate", candidate: event.candidate }); };
+    pc.onconnectionstatechange = () => status("Conexão de vídeo: " + pc.connectionState);
+    pc.ontrack = event => {
+      const video = el("remoteVideo");
+      video.srcObject = event.streams[0];
+      el("remotePlaceholder").hidden = true;
+      video.hidden = false;
+      video.play().catch(() => {});
+    };
+    pc.ondatachannel = event => { channel = event.channel; };
+    if (role === "host") channel = pc.createDataChannel("nexlink-control");
+  }
+  async function startRoom(nextRole, nextRoom) {
+    room = nextRoom.toUpperCase(); role = nextRole;
+    await connectSocket();
+    preparePeer();
+    send({ type: role === "host" ? "create" : "join" });
+  }
+  el("createRoom").addEventListener("click", async () => {
+    try {
+      const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+      el("joinCode").value = code;
+      status("Criando sala…");
+      await startRoom("host", code);
+    } catch (e) { status(e.message); }
+  });
+  el("joinRoom").addEventListener("click", async () => {
+    const code = el("joinCode").value.trim();
+    if (!/^[A-Z0-9]{6}$/i.test(code)) { status("Digite o código de 6 caracteres mostrado no celular principal."); return; }
+    try { status("Conectando…"); await startRoom("guest", code); }
+    catch (e) { status(e.message); }
+  });
+  async function publish(stream) {
+    if (!pc || role !== "guest") { stream.getTracks().forEach(t => t.stop()); status("No segundo celular, conecte-se à sala como convidado primeiro."); return; }
+    if (localStream) localStream.getTracks().forEach(t => pc.removeTrack(pc.getSenders().find(s => s.track === t)));
+    localStream = stream;
+    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+    status("Enviando vídeo do segundo celular…");
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    send({ type: "offer", description: pc.localDescription });
+  }
+  el("sendCamera").addEventListener("click", async () => {
+    try { await publish(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true })); }
+    catch (e) { status("Não foi possível abrir câmera/microfone: " + e.message); }
+  });
+  el("sendScreen").addEventListener("click", async () => {
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Use Chrome compatível ou o app Android nativo NEXLIVE.");
+      await publish(await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }));
+    } catch (e) { status("Compartilhamento de tela indisponível: " + e.message); }
+  });
+  el("stopPair").addEventListener("click", () => {
+    if (localStream) localStream.getTracks().forEach(t => t.stop());
+    if (pc) pc.close(); if (socket) socket.close();
+    localStream = null; pc = null; socket = null; channel = null;
+    el("remoteVideo").srcObject = null; el("remoteVideo").hidden = true; el("remotePlaceholder").hidden = false;
+    el("stopPair").disabled = true; status("Conexão encerrada.");
+  });
+  ["createRoom","joinRoom"].forEach(id => el(id).addEventListener("click", () => { el("stopPair").disabled = false; }));
+})();

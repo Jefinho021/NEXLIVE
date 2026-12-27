@@ -60,9 +60,14 @@ $("simulate").addEventListener("click", () => {
     return;
   }
   const fee = amount <= 5 ? 0 : amount * 0.02;
-  $("donationResult").textContent = "Simulação: apoio de " + amount.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) +
-    " · taxa ilustrativa NEXLIVE: " + fee.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) +
+  const streamerNet = amount - fee;
+  const money = value => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  $("donationResult").textContent = "Simulação: apoio de " + money(amount) +
+    " · streamer: " + money(streamerNet) + " · NEXLIVE: " + money(fee) +
     ". Nenhum dinheiro foi movimentado.";
+  const breakdown = $("feeBreakdown");
+  if (breakdown) breakdown.textContent = "De " + money(amount) + ": streamer " + money(streamerNet) +
+    " · margem bruta prevista NEXLIVE " + money(fee) + ". A tarifa do provedor ainda precisa ser descontada/negociada.";
 });
 const ideas = ["Rumo à vitória: bora subir de rank!","Gameplay insana com a tropa ao vivo!","Desafio de hoje: só vale jogar pra ganhar!"];
 $("aiIdea").addEventListener("click", () => {

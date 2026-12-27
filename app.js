@@ -325,3 +325,16 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   });
   ["createRoom","joinRoom"].forEach(id => el(id).addEventListener("click", () => { el("stopPair").disabled = false; }));
 })();
+
+
+// Atalhos da tela inicial: abrem a área correspondente sem duplicar a lógica das abas.
+document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventListener("click", () => {
+  const tab = document.querySelector('.main-tab[data-tab="' + button.dataset.openTab + '"]');
+  if (tab) tab.click();
+  const target = button.dataset.focus === "nexlink"
+    ? document.querySelector(".pair-panel")
+    : button.dataset.focus === "multistream"
+      ? document.querySelector(".destinations-panel")
+      : document.getElementById(button.dataset.openTab);
+  if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+}));

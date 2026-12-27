@@ -481,3 +481,50 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
 
 // NEXLIVE PWA: permite instalar o app no Android e manter a interface disponível offline.
 // O cache guarda apenas arquivos públicos da interface; nunca chaves, senhas ou dados financeiros.
+
+
+// NEXPIX carteira de demonstração: registra apenas simulações locais, sem criar cobranças.
+(() => {
+  const amountInput = document.getElementById("donation");
+  const simulateButton = document.getElementById("simulate");
+  const available = document.getElementById("walletAvailable");
+  const pending = document.getElementById("walletPending");
+  const list = document.getElementById("demoLedgerList");
+  const clear = document.getElementById("clearDemoWallet");
+  if (!amountInput || !simulateButton || !available || !list) return;
+  const KEY = "nexlive.demoWallet.v1";
+  const money = value => Number(value || 0).toLocaleString("pt-BR", {style:"currency",currency:"BRL"});
+  let entries = [];
+  try { const saved = JSON.parse(localStorage.getItem(KEY) || "[]"); if (Array.isArray(saved)) entries = saved.slice(0,50); } catch {}
+  function render() {
+    const total = entries.reduce((sum, item) => sum + Number(item.net || 0), 0);
+    available.textContent = money(total);
+    if (pending) pending.textContent = money(0);
+    list.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement("span"); empty.className = "muted"; empty.textContent = "Nenhum apoio simulado ainda."; list.append(empty); return;
+    }
+    entries.forEach(item => {
+      const row = document.createElement("div"); row.className = "demo-ledger-row";
+      const label = document.createElement("span"); label.textContent = item.when + " · Apoio de teste";
+      const value = document.createElement("strong"); value.textContent = "+" + money(item.net);
+      row.append(label, value); list.append(row);
+    });
+  }
+  simulateButton.addEventListener("click", () => {
+    const amount = Number(amountInput.value);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const fee = amount <= 5 ? 0 : Math.round(amount * 2) / 100;
+    const net = Math.max(0, Math.round((amount - fee) * 100) / 100);
+    entries.unshift({net, when:new Date().toLocaleString("pt-BR")});
+    entries = entries.slice(0,50);
+    try { localStorage.setItem(KEY, JSON.stringify(entries)); } catch {}
+    render();
+  });
+  clear?.addEventListener("click", () => {
+    entries = [];
+    try { localStorage.removeItem(KEY); } catch {}
+    render();
+  });
+  render();
+})();

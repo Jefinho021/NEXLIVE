@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#090914"><meta name="description" content="NEXLIVE — sua central gamer de transmissões.">
+<meta name="theme-color" content="#090914"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="assets/nexlive-icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="description" content="NEXLIVE — sua central gamer de transmissões.">
 <title>NEXLIVE — Stream without limits</title><link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -106,5 +106,5 @@
 </section>
 </main>
 <footer>© 2026 NEXLIVE · Projeto em desenvolvimento · <span>STREAM WITHOUT LIMITS.</span></footer>
-<script src="app.js"></script>
+<script src="app.js"></script><script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }</script>
 </body></html>

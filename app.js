@@ -69,13 +69,16 @@ $("pet").addEventListener("change", (event) => {
 // NEXLIVE Studio Pro: controles de interface demonstrativos
 let activeScene = "Gameplay";
 const sceneName = document.getElementById("previewSceneName");
-document.querySelectorAll(".scene").forEach(button => button.addEventListener("click", () => {
-  document.querySelectorAll(".scene").forEach(item => item.classList.remove("active"));
-  button.classList.add("active"); activeScene = button.dataset.scene;
+function setScene(scene) {
+  const allowed = ["Gameplay","Starting Soon","Just Chatting","BRB"];
+  if (!allowed.includes(scene)) return;
+  document.querySelectorAll(".scene").forEach(item => item.classList.toggle("active", item.dataset.scene === scene));
+  activeScene = scene;
   sceneName.textContent = activeScene.toUpperCase();
   document.getElementById("sceneStatus").textContent = "Cena: " + activeScene;
   document.getElementById("previewSourceName").textContent = activeScene === "Starting Soon" ? "Sua live vai começar" : activeScene === "BRB" ? "Intervalo rápido" : activeScene === "Just Chatting" ? "Câmera + Chat" : "Captura de jogo + Microfone";
-}));
+}
+document.querySelectorAll(".scene").forEach(button => button.addEventListener("click", () => setScene(button.dataset.scene)));
 function updateSources(){const enabled=[...document.querySelectorAll("[data-source]")].filter(x=>x.checked).map(x=>x.dataset.source);document.getElementById("sourceStatus").textContent=enabled.length+" fonte(s) selecionada(s): "+(enabled.join(", ")||"nenhuma");document.getElementById("previewSourceName").textContent=enabled.join(" + ")||"Cena sem fontes";}
 document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change",updateSources));
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
@@ -153,8 +156,31 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
       video.hidden = false;
       video.play().catch(() => {});
     };
-    pc.ondatachannel = event => { channel = event.channel; };
-    if (role === "host") channel = pc.createDataChannel("nexlink-control");
+    pc.ondatachannel = event => {
+      channel = event.channel;
+      channel.onopen = () => {
+        if (role === "guest") {
+          el("remoteControls").hidden = false;
+          el("remoteControlStatus").textContent = "Controle conectado ao estúdio principal.";
+        }
+      };
+      channel.onmessage = messageEvent => {
+        if (role !== "host") return;
+        try {
+          const command = JSON.parse(messageEvent.data);
+          if (command.type === "set-scene") setScene(command.scene);
+        } catch {}
+      };
+    };
+    if (role === "host") {
+      channel = pc.createDataChannel("nexlink-control");
+      channel.onmessage = messageEvent => {
+        try {
+          const command = JSON.parse(messageEvent.data);
+          if (command.type === "set-scene") setScene(command.scene);
+        } catch {}
+      };
+    }
   }
   async function startRoom(nextRole, nextRoom) {
     room = nextRoom.toUpperCase(); role = nextRole;
@@ -202,11 +228,19 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
       await publish(await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }));
     } catch (e) { status("Compartilhamento de tela indisponível: " + e.message); }
   });
+  document.querySelectorAll("[data-remote-scene]").forEach(button => button.addEventListener("click", () => {
+    if (!channel || channel.readyState !== "open") {
+      el("remoteControlStatus").textContent = "Controle ainda não conectado. Aguarde o pareamento.";
+      return;
+    }
+    channel.send(JSON.stringify({ type: "set-scene", scene: button.dataset.remoteScene }));
+    el("remoteControlStatus").textContent = "Comando enviado: " + button.dataset.remoteScene;
+  }));
   el("stopPair").addEventListener("click", () => {
     if (localStream) localStream.getTracks().forEach(t => t.stop());
     if (pc) pc.close(); if (socket) socket.close();
     localStream = null; pc = null; socket = null; channel = null; pendingOffer = null; pendingCandidates = [];
-    el("remoteVideo").srcObject = null; el("remoteVideo").hidden = true; el("remotePlaceholder").hidden = false;
+    el("remoteVideo").srcObject = null; el("remoteVideo").hidden = true; el("remotePlaceholder").hidden = false; el("remoteControls").hidden = true;
     el("stopPair").disabled = true; status("Conexão encerrada.");
   });
   ["createRoom","joinRoom"].forEach(id => el(id).addEventListener("click", () => { el("stopPair").disabled = false; }));

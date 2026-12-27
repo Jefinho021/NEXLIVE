@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 $("checkStream").addEventListener("click", () => {
   const server = $("server").value.trim();
   const key = $("streamKey").value.trim();
-  const validUrl = /^rtmps?:\\/\\//i.test(server);
+  const validUrl = /^rtmps?:\/\//i.test(server);
   $("streamMessage").textContent = validUrl && key
     ? "Formato do destino e chave preenchidos. Isso não testa o servidor nem inicia uma live."
     : "Informe um endereço RTMP/RTMPS válido e a chave de transmissão.";

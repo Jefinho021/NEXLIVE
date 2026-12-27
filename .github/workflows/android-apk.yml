@@ -35,6 +35,11 @@ jobs:
           mkdir -p www
           cp index.html style.css app.js www/
 
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check server/index.js
+
       - name: Install dependencies
         run: npm install
 

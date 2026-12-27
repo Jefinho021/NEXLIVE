@@ -11,7 +11,8 @@ Abra o arquivo `index.html` no navegador. Não precisa instalar dependências.
 - Campos de configuração RTMP (validação visual, sem transmissão real).
 - Seletor visual de destinos: Kick, Twitch, YouTube Live, TikTok LIVE, Facebook Live, Instagram Live, X, Rumble, Trovo, LinkedIn Live, Telegram e Bilibili.
 - Cadastro local de destinos RTMP/RTMPS personalizados (não envia vídeo e não persiste chaves).
-- Estúdio NEXLIVE Capture com captura de tela via APIs do navegador quando suportadas, pausa/finalização e download WebM local.\n- Simulador de apoio NEX Pix, sem cobrança ou transferência.
+- Estúdio NEXLIVE Capture com captura de tela via APIs do navegador quando suportadas, pausa/finalização e download WebM local.
+- Simulador de apoio NEX Pix, sem cobrança ou transferência.
 - Prévia do NEX AI com sugestões fixas.
 - Seletor visual do NEX PET.
 
@@ -28,7 +29,7 @@ Esta é uma **interface MVP**, não um serviço de streaming em produção. Aind
 
 ## Regra de taxa proposta (ainda não implementada)
 - Apoios de até R$ 5,00: 0% NEXLIVE.
-- Acima de R$ 5,00: 2,5% NEXLIVE.
+- Acima de R$ 5,00: 2% NEXLIVE.
 A viabilidade depende das tarifas do provedor, custos, tributos, chargebacks e regras de pagamento.
 
 Projeto em desenvolvimento.

@@ -12,7 +12,7 @@ Abra o arquivo `index.html` no navegador. Não precisa instalar dependências.
 - Seletor visual de destinos: Kick, Twitch, YouTube Live, TikTok LIVE, Facebook Live, Instagram Live, X, Rumble, Trovo, LinkedIn Live, Telegram e Bilibili.
 - Cadastro local de destinos RTMP/RTMPS personalizados (não envia vídeo e não persiste chaves).
 - Estúdio NEXLIVE Capture com captura de tela via APIs do navegador quando suportadas, pausa/finalização, download WebM e biblioteca persistente local (IndexedDB) com exclusão de gravações.
-- Simulador de apoio NEX Pix, sem cobrança ou transferência.
+- NEX Pix com painel demonstrativo de carteira, saldo pendente/disponível, taxas e fluxo de saque (sem movimentação real).
 - Prévia do NEX AI com sugestões fixas.
 - Seletor visual do NEX PET.
 
@@ -24,10 +24,10 @@ Esta é uma **interface MVP**, não um serviço de streaming em produção. Aind
 2. Servidor de ingestão e retransmissão de vídeo.
 3. Aplicativo/encoder para captura de gameplay Android; para PC, integração inicial com OBS.
 4. Multistream: implementar relay de saída por destino, gestão segura de chaves no backend, monitoramento por plataforma e integrações oficiais/RTMP respeitando permissões e elegibilidade de cada conta.
-5. Provedor de pagamentos Pix com webhooks, KYC, regras de repasse e conformidade.
+5. Integração NEX Pix com provedor, webhooks assinados, KYC, conciliação, saldo por streamer e saques protegidos. A documentação atual da Pagnovo descreve subcontas: o saldo é individual, a plataforma opera a API e a margem da plataforma é separada. Saque de subconta padrão é restrito à chave Pix do próprio CPF/CNPJ do streamer; não aceita chave de terceiros. O cadastro de pessoa física exige data de nascimento de 18 anos ou mais. As taxas comerciais precisam ser negociadas e confirmadas antes de ativar produção.
 6. Aplicativo desktop opcional para o overlay animado NEX PET e captura de teclado com consentimento.
 
-## Regra de taxa proposta (ainda não implementada)
+## Regra de taxa NEXLIVE (definida, ainda não ativa em produção)
 - Apoios de até R$ 5,00: 0% NEXLIVE.
 - Acima de R$ 5,00: 2% NEXLIVE.
 A viabilidade depende das tarifas do provedor, custos, tributos, chargebacks e regras de pagamento.

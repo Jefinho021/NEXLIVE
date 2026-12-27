@@ -111,6 +111,16 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
   function clearCapture(){ if(capture) capture.getTracks().forEach(t=>t.stop()); capture=null; $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false; }
   prepare.addEventListener("click", async () => {
     try {
+      const nativeCapture = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
+      if (nativeCapture) {
+        const permission = await nativeCapture.requestCapturePermission();
+        if (!permission?.granted) throw new Error("Permissão de captura não concedida.");
+        window.__nexNativeCapture = nativeCapture;
+        start.disabled = false;
+        setStatus("PERMISSÃO LIBERADA","Pronta para gravar a tela do Android");
+        $r("recordNotice").textContent = "Permissão Android concedida. Toque em Gravar para iniciar a captura nativa da tela. Nesta primeira etapa, o vídeo é salvo em MP4 sem áudio.";
+        return;
+      }
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Tente pelo Chrome atualizado em uma conexão HTTPS.");
       const selectedQuality = Number($r("recordQuality").value || 720);
       const videoStream = await navigator.mediaDevices.getDisplayMedia({
@@ -136,7 +146,17 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
     if(!recorder || recorder.state==="inactive") return;
     recorder.stop();
   }
-  start.addEventListener("click", () => {
+  start.addEventListener("click", async () => {
+    if (window.__nexNativeCapture) {
+      try {
+        await window.__nexNativeCapture.startCapture();
+        start.disabled = true; pause.disabled = true; stop.disabled = false; prepare.disabled = true;
+        $r("recordLiveIndicator").hidden = false;
+        setStatus("GRAVANDO","Captura nativa Android em andamento");
+        $r("recordNotice").textContent = "Captura nativa em andamento. O Android exibirá uma notificação enquanto a tela estiver sendo gravada. Use Finalizar para salvar o MP4.";
+      } catch (e) { $r("recordNotice").textContent = "Falha ao iniciar captura nativa: " + e.message; }
+      return;
+    }
     if(!capture) return;
     try {
       const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
@@ -163,7 +183,22 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
     } catch(e){$r("recordNotice").textContent="Não foi possível iniciar a gravação: "+e.message;}
   });
   pause.addEventListener("click",()=>{if(!recorder)return;if(!paused){recorder.pause();elapsed+=Date.now()-startedAt;paused=true;clearInterval(ticker);pause.textContent="Retomar";setStatus("PAUSADO","Em pausa");}else{recorder.resume();paused=false;startTimer();pause.textContent="Pausar";setStatus("GRAVANDO","Em andamento");}});
-  stop.addEventListener("click",finishRecording);
+  stop.addEventListener("click", async () => {
+    if (window.__nexNativeCapture) {
+      try {
+        const result = await window.__nexNativeCapture.stopCapture();
+        window.__nexNativeCapture = null;
+        start.disabled = true; pause.disabled = true; stop.disabled = true; prepare.disabled = false;
+        $r("recordLiveIndicator").hidden = true;
+        setStatus("FINALIZADO","Captura nativa encerrada");
+        $r("recordNotice").textContent = result?.filePath
+          ? "MP4 salvo no armazenamento do app: " + result.filePath + ". Nesta versão inicial, a captura nativa é sem áudio e o arquivo ainda não aparece na biblioteca visual."
+          : "Captura encerrada. Verifique a pasta de gravações do NEXLIVE.";
+      } catch (e) { $r("recordNotice").textContent = "Falha ao finalizar captura: " + e.message; }
+      return;
+    }
+    finishRecording();
+  });
 })();
 
 // Navegação das três áreas principais

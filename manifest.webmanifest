@@ -1,0 +1,19 @@
+{
+  "name": "NEXLIVE",
+  "short_name": "NEXLIVE",
+  "description": "Sua central gamer de transmissões.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090914",
+  "theme_color": "#090914",
+  "icons": [
+    {
+      "src": "assets/nexlive-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

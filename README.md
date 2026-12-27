@@ -9,7 +9,8 @@ Abra o arquivo `index.html` no navegador. Não precisa instalar dependências.
 ## O que já existe nesta versão
 - Painel responsivo com identidade visual NEXLIVE.
 - Campos de configuração RTMP (validação visual, sem transmissão real).
-- Seleção visual de destinos: Kick, Twitch e TikTok.
+- Seletor visual de destinos: Kick, Twitch, YouTube Live, TikTok LIVE, Facebook Live, Instagram Live, X, Rumble, Trovo, LinkedIn Live, Telegram e Bilibili.
+- Cadastro local de destinos RTMP/RTMPS personalizados (não envia vídeo e não persiste chaves).
 - Simulador de apoio NEX Pix, sem cobrança ou transferência.
 - Prévia do NEX AI com sugestões fixas.
 - Seletor visual do NEX PET.
@@ -21,7 +22,7 @@ Esta é uma **interface MVP**, não um serviço de streaming em produção. Aind
 1. Backend seguro para contas e chaves RTMP.
 2. Servidor de ingestão e retransmissão de vídeo.
 3. Aplicativo/encoder para captura de gameplay Android; para PC, integração inicial com OBS.
-4. Integrações oficiais com plataformas, respeitando permissões de cada conta.
+4. Multistream: implementar relay de saída por destino, gestão segura de chaves no backend, monitoramento por plataforma e integrações oficiais/RTMP respeitando permissões e elegibilidade de cada conta.
 5. Provedor de pagamentos Pix com webhooks, KYC, regras de repasse e conformidade.
 6. Aplicativo desktop opcional para o overlay animado NEX PET e captura de teclado com consentimento.
 

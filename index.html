@@ -17,7 +17,16 @@
 <button class="main-tab" role="tab" aria-selected="false" aria-controls="tab-pix" id="btn-pix" data-tab="tab-pix">💎 NEX Pix</button>
 </div>
 <section class="tab-panel active" id="tab-lives" role="tabpanel" aria-labelledby="btn-lives">
-<div class="grid">
+<div class="grid"><article class="panel wide pair-panel">
+<div class="panel-heading"><h3>📱 Dois celulares · NEXLINK</h3><span class="mini-status">BETA WEBRTC</span></div>
+<p class="muted">Use um aparelho como central da live e conecte o segundo para enviar vídeo em tempo real.</p>
+<label>Servidor de conexão seguro (WSS)<input id="signalUrl" placeholder="wss://seu-servidor-nexlive.onrender.com"></label>
+<div class="pair-actions"><button class="button primary" id="createRoom">Criar conexão</button><label class="pair-code-label">Código da sala<input id="joinCode" maxlength="6" placeholder="ABC123" autocomplete="off"></label><button class="button secondary" id="joinRoom">Conectar segundo celular</button></div>
+<div id="pairStatus" class="result" aria-live="polite">Configure o servidor e crie uma sala no celular principal.</div>
+<div class="pair-preview"><video id="remoteVideo" autoplay playsinline></video><div id="remotePlaceholder">Aguardando vídeo do segundo celular…</div></div>
+<div class="pair-actions"><button class="button ghost" id="sendCamera">Enviar câmera deste celular</button><button class="button ghost" id="sendScreen">Compartilhar tela deste celular</button><button class="button ghost" id="stopPair" disabled>Desconectar</button></div>
+<p class="notice">A conexão de vídeo usa WebRTC. É necessário publicar o servidor de sinalização NEXLIVE e informar aqui o endereço WSS. O compartilhamento da tela depende do suporte do navegador/Android; em alguns aparelhos será necessário um app Android nativo com MediaProjection. Esta fonte de vídeo ainda não está misturada nem enviada ao RTMP da live.</p>
+</article>
 <article class="panel wide"><div class="panel-heading"><h3>Configurar transmissão</h3><span class="mini-status">LIVE STUDIO</span></div><p class="muted">Configure o destino da sua transmissão.</p><label>Servidor RTMP<input id="server" placeholder="rtmp://seu-servidor/app"></label><label>Chave da transmissão<input id="streamKey" type="password" placeholder="Sua chave fica privada"></label><div class="actions"><button class="button primary" id="checkStream">Validar campos</button><span id="streamMessage" class="muted" aria-live="polite">Nenhuma conexão ativa.</span></div><p class="notice">Esta versão ainda não envia vídeo. Não compartilhe sua chave RTMP.</p></article>
 <article class="panel"><h3>Destinos</h3><p class="muted">Escolha as plataformas desejadas.</p><label class="check"><input type="checkbox" checked> Kick</label><label class="check"><input type="checkbox"> Twitch</label><label class="check"><input type="checkbox"> TikTok</label><p class="notice">A conexão depende das permissões e integrações de cada plataforma.</p></article>
 <article class="panel"><h3>Prévia da live</h3><div class="canvas-preview live-canvas"><div class="preview-tag">NEXLIVE · LIVE PREVIEW</div><div class="preview-center"><span class="preview-symbol">N</span><strong id="previewSceneName">GAMEPLAY</strong><small id="previewSourceName">Captura de jogo + Microfone</small></div><div class="preview-chat">CHAT DA LIVE<br><small>Mensagens aparecerão aqui.</small></div></div><div class="obs-buttons"><button class="button primary" id="startLive">Iniciar transmissão teste</button></div><p class="notice" id="sceneStatus">Cena: Gameplay · prévia demonstrativa.</p></article>

@@ -60,7 +60,8 @@
 <article class="panel"><h3>Fontes</h3><p class="muted">Elementos da cena.</p><label class="source-toggle"><input type="checkbox" checked data-source="Captura de jogo">Captura de jogo</label><label class="source-toggle"><input type="checkbox" checked data-source="Microfone">Microfone</label><label class="source-toggle"><input type="checkbox" data-source="Câmera">Câmera</label><label class="source-toggle"><input type="checkbox" checked data-source="Chat na tela">Chat na tela</label><div id="sourceStatus" class="result">3 fontes selecionadas</div></article>
 <article class="panel"><h3>Mixer de áudio</h3><label class="audio-row">🎙 Microfone <input type="range" min="0" max="100" value="75" id="micVolume"><b id="micValue">75%</b></label><label class="audio-row">🎮 Áudio do jogo <input type="range" min="0" max="100" value="65" id="gameVolume"><b id="gameValue">65%</b></label></article>
 <article class="panel"><div class="feature-icon">✦</div><h3>NEX AI</h3><p class="muted">Ajuda com títulos e ideias para a live.</p><button class="button ghost" id="aiIdea">Gerar ideia de título</button><div id="aiResult" class="result" aria-live="polite"></div></article>
-<article class="panel"><div class="feature-icon">⌨</div><h3>NEX PET</h3><p class="muted">Escolha um mascote para seu setup.</p><label>Mascote<select id="pet"><option>NEX Roxinho</option><option>NEX Azul</option><option>NEX Gatinho</option><option>NEX Robô</option></select></label><div class="pet-preview" id="petPreview">◕‿◕ <small>NEX Roxinho</small></div><p class="notice">Prévia visual. O overlay real será desenvolvido depois.</p></article>
+<article class="panel"><div class="feature-icon">⌨</div><h3>NEX PET</h3><p class="muted">Escolha um mascote para seu setup.</p><label>Mascote<select id="pet"><option>NEX Roxinho</option><option>NEX Azul</option><option>NEX Gatinho</option><option>NEX Robô</option></select></label><div class="pet-preview" id="petPreview"><span class="pet-preview-cat">🐱</span><small>NEX Gatinho · mascote animado</small></div>
+<div class="pet-controls"><button class="button primary" id="toggleNexPet" type="button" aria-pressed="false">Ativar NEX PET</button><label>Tamanho do gatinho <input id="nexPetSize" type="range" min="64" max="150" value="96"></label><p class="notice" id="nexPetStatus" aria-live="polite">Desativado. Ative para o gatinho acompanhar o mouse e reagir às teclas.</p></div></article>
 </div></section>
 <section class="tab-panel" id="tab-record" role="tabpanel" aria-labelledby="btn-record" hidden>
 <div class="record-layout">
@@ -105,6 +106,21 @@
 </section>
 </section>
 </main>
-<footer>© 2026 NEXLIVE · Projeto em desenvolvimento · <span>STREAM WITHOUT LIMITS.</span></footer>
-<script src="app.js"></script><script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }</script>
+<div id="nexPetOverlay" class="nex-pet-overlay" hidden aria-hidden="true">
+  <div class="nex-pet-sprite" id="nexPetSprite">
+    <svg class="nex-pet-art" viewBox="0 0 160 150" role="img" aria-label="Gatinho animado com câmera">
+      <defs><linearGradient id="catFur" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4eaff"/><stop offset="1" stop-color="#9b72e8"/></linearGradient></defs>
+      <path class="cat-tail" d="M116 108 C151 115 151 72 130 70" fill="none" stroke="#b58af7" stroke-width="13" stroke-linecap="round"/>
+      <path d="M38 56 L34 17 Q34 9 43 17 L68 39 M92 39 L117 15 Q125 9 124 21 L119 59" fill="url(#catFur)" stroke="#6544a6" stroke-width="4" stroke-linejoin="round"/>
+      <ellipse cx="80" cy="91" rx="51" ry="48" fill="url(#catFur)" stroke="#6544a6" stroke-width="4"/>
+      <path d="M49 88 Q59 78 69 88 M91 88 Q101 78 111 88" fill="none" stroke="#32244b" stroke-width="5" stroke-linecap="round"/>
+      <ellipse cx="80" cy="102" rx="5" ry="4" fill="#39234f"/><path d="M80 106 Q70 118 62 109 M80 106 Q90 118 98 109" fill="none" stroke="#39234f" stroke-width="3" stroke-linecap="round"/>
+      <path d="M39 102 L14 96 M39 111 L14 113 M121 102 L146 96 M121 111 L146 113" stroke="#6544a6" stroke-width="2.5" stroke-linecap="round"/>
+      <g class="pet-camera"><rect x="103" y="112" width="34" height="25" rx="6" fill="#202033" stroke="#22d3ee" stroke-width="3"/><circle cx="120" cy="124.5" r="7" fill="#22d3ee"/><circle cx="120" cy="124.5" r="3" fill="#10101d"/><path d="M109 112 L114 106 L128 106 L132 112" fill="#202033" stroke="#22d3ee" stroke-width="2"/></g>
+      <path d="M60 49 Q80 39 100 49" fill="none" stroke="#fff" stroke-width="4" opacity=".55" stroke-linecap="round"/>
+    </svg>
+    <span class="nex-pet-bubble" id="nexPetBubble">miau! 🐾</span>
+  </div>
+</div>\n<footer>© 2026 NEXLIVE · Projeto em desenvolvimento · <span>STREAM WITHOUT LIMITS.</span></footer>
+<script src="app.js"></script><script src="nex-pet.js"></script><script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }</script>
 </body></html>

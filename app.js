@@ -2,9 +2,10 @@ const $ = (id) => document.getElementById(id);
 $("checkStream").addEventListener("click", () => {
   const server = $("server").value.trim();
   const key = $("streamKey").value.trim();
-  $("streamMessage").textContent = server.startsWith("rtmp://") && key
-    ? "Campos preenchidos. Conexão real ainda não está habilitada."
-    : "Informe um endereço RTMP válido e uma chave para validar os campos.";
+  const validUrl = /^rtmps?:\\/\\//i.test(server);
+  $("streamMessage").textContent = validUrl && key
+    ? "Formato do destino e chave preenchidos. Isso não testa o servidor nem inicia uma live."
+    : "Informe um endereço RTMP/RTMPS válido e a chave de transmissão.";
 });
 
 // NEXLIVE Multistream: seleção local de destinos e cadastro visual de RTMP personalizado.
@@ -12,10 +13,16 @@ $("checkStream").addEventListener("click", () => {
   const checks = [...document.querySelectorAll(".destination-check")];
   const summary = $("destinationSummary");
   const custom = [];
+  const storageKey = "nexlive.destinationSelections.v1";
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    if (Array.isArray(saved)) checks.forEach(x => { x.checked = saved.includes(x.value); });
+  } catch {}
   function updateSummary() {
     const selected = checks.filter(x => x.checked).map(x => x.value).concat(custom.map(x => x.name));
+    try { localStorage.setItem(storageKey, JSON.stringify(checks.filter(x => x.checked).map(x => x.value))); } catch {}
     summary.textContent = selected.length
-      ? selected.length + " destino(s) selecionado(s): " + selected.join(", ") + ". Configuração salva apenas nesta sessão."
+      ? selected.length + " destino(s) selecionado(s): " + selected.join(", ") + ". Seleções salvas neste aparelho; chaves RTMP não são armazenadas."
       : "Nenhuma plataforma selecionada.";
   }
   checks.forEach(x => x.addEventListener("change", updateSummary));
@@ -259,7 +266,11 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   }
   el("createRoom").addEventListener("click", async () => {
     try {
-      const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const random = new Uint8Array(6);
+      if (!window.crypto?.getRandomValues) throw new Error("Este aparelho não oferece geração segura de código.");
+      window.crypto.getRandomValues(random);
+      const code = [...random].map(value => alphabet[value % alphabet.length]).join("");
       el("joinCode").value = code;
       status("Criando sala…");
       await startRoom("host", code);

@@ -11,13 +11,13 @@ Abra o arquivo `index.html` no navegador. Não precisa instalar dependências.
 - Campos de configuração RTMP (validação visual, sem transmissão real).
 - Seletor visual de destinos: Kick, Twitch, YouTube Live, TikTok LIVE, Facebook Live, Instagram Live, X, Rumble, Trovo, LinkedIn Live, Telegram e Bilibili.
 - Cadastro local de destinos RTMP/RTMPS personalizados (não envia vídeo e não persiste chaves).
-- Estúdio NEXLIVE Capture com captura de tela via APIs do navegador quando suportadas, pausa/finalização e download WebM local.
+- Estúdio NEXLIVE Capture com captura de tela via APIs do navegador quando suportadas, pausa/finalização, download WebM e biblioteca persistente local (IndexedDB) com exclusão de gravações.
 - Simulador de apoio NEX Pix, sem cobrança ou transferência.
 - Prévia do NEX AI com sugestões fixas.
 - Seletor visual do NEX PET.
 
 ## Importante
-Esta é uma **interface MVP**, não um serviço de streaming em produção. Ainda não há ingestão/retransmissão RTMP, integração com plataformas, captura nativa Android por MediaProjection, IA conectada, pagamentos Pix, split ou saques. A gravação WebM do painel depende do suporte do navegador e não substitui a captura nativa no APK. Não coloque chaves reais no site.
+Esta é uma **interface MVP**, não um serviço de streaming em produção. Ainda não há ingestão/retransmissão RTMP, integração com plataformas, captura nativa Android por MediaProjection, IA conectada, pagamentos Pix, split ou saques. A gravação WebM do painel depende do suporte do navegador e da permissão de compartilhamento de tela; a biblioteca local usa armazenamento do navegador e pode ser apagada pelo sistema. Isso não substitui a captura nativa no APK. Não coloque chaves reais no site.
 
 ## Próximas etapas técnicas
 1. Backend seguro para contas e chaves RTMP.

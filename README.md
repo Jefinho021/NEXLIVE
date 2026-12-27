@@ -1,2 +1,33 @@
 # NEXLIVE
-Plataforma de streaming gamer.
+**STREAM WITHOUT LIMITS.**
+
+Primeira interface demonstrativa da plataforma NEXLIVE para criadores e streamers gamers.
+
+## Rodar
+Abra o arquivo `index.html` no navegador. Não precisa instalar dependências.
+
+## O que já existe nesta versão
+- Painel responsivo com identidade visual NEXLIVE.
+- Campos de configuração RTMP (validação visual, sem transmissão real).
+- Seleção visual de destinos: Kick, Twitch e TikTok.
+- Simulador de apoio NEX Pix, sem cobrança ou transferência.
+- Prévia do NEX AI com sugestões fixas.
+- Seletor visual do NEX PET.
+
+## Importante
+Esta é uma **interface MVP**, não um serviço de streaming em produção. Ainda não há ingestão/retransmissão RTMP, integração com plataformas, captura de tela Android, IA conectada, pagamentos Pix, split ou saques. Não coloque chaves reais no site.
+
+## Próximas etapas técnicas
+1. Backend seguro para contas e chaves RTMP.
+2. Servidor de ingestão e retransmissão de vídeo.
+3. Aplicativo/encoder para captura de gameplay Android; para PC, integração inicial com OBS.
+4. Integrações oficiais com plataformas, respeitando permissões de cada conta.
+5. Provedor de pagamentos Pix com webhooks, KYC, regras de repasse e conformidade.
+6. Aplicativo desktop opcional para o overlay animado NEX PET e captura de teclado com consentimento.
+
+## Regra de taxa proposta (ainda não implementada)
+- Apoios de até R$ 5,00: 0% NEXLIVE.
+- Acima de R$ 5,00: 2,5% NEXLIVE.
+A viabilidade depende das tarifas do provedor, custos, tributos, chargebacks e regras de pagamento.
+
+Projeto em desenvolvimento.

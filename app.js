@@ -77,11 +77,7 @@ $("simulate").addEventListener("click", () => {
   if (breakdown) breakdown.textContent = "De " + money(amount) + ": streamer " + money(streamerNet) +
     " · margem bruta prevista NEXLIVE " + money(fee) + ". A tarifa do provedor ainda precisa ser descontada/negociada.";
 });
-$("pet").addEventListener("change", (event) => {
-  const pet = event.target.value;
-  const faces = {"NEX Roxinho":"◕‿◕","NEX Azul":"(•‿•)","NEX Gatinho":"ฅ^•ﻌ•^ฅ","NEX Robô":"[ o_o ]"};
-  $("petPreview").innerHTML = faces[pet] + "<small>" + pet + "</small>";
-});
+
 // NEXLIVE Studio: cenas e controles da composição Android.
 let activeScene = "Gameplay";
 const sceneName = document.getElementById("previewSceneName");
@@ -105,7 +101,7 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
   let pending = false, snapshot = null, mixerTimer, overlayImage = "", imageLoading = false;
   function composition(alert = "") {
     return {scene:activeScene, facecam:el("liveFacecam").checked, overlayText:el("overlayText").value.trim(), overlayImage,
-      cameraCorner:el("cameraCorner").value,cameraRotation:Number(el("cameraRotation").value),alert};
+      cameraCorner:el("cameraCorner").value,cameraRotation:Number(el("cameraRotation").value),bongo:el("nexBongoLive").checked,bongoCorner:el("nexBongoCorner").value,bongoSize:Number(el("nexPetSize").value),alert};
   }
   async function applyLayout(alert = "") {
     if (imageLoading) {el("sourceStatus").textContent="Aguarde o processamento da imagem.";return;}
@@ -116,6 +112,7 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
     catch(e) {el("sourceStatus").textContent=e.message||"Não foi possível aplicar o layout.";}
   }
   window.addEventListener("nex-scene-changed",()=>applyLayout());
+  window.addEventListener("nex-pet-layout-changed",()=>applyLayout());
   el("applyComposition").addEventListener("click",()=>applyLayout());
   el("showOverlayAlert").addEventListener("click",()=>{const msg=el("overlayAlert").value.trim(); if(msg)applyLayout(msg);else el("sourceStatus").textContent="Digite uma mensagem para o alerta.";});
   el("clearOverlay").addEventListener("click",()=>{overlayImage="";el("overlayFile").value="";applyLayout();});

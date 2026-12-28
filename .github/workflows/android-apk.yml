@@ -8,6 +8,8 @@ on:
       - "index.html"
       - "style.css"
       - "app.js"
+      - "auth.js"
+      - "auth-config.js"
       - "nex-pet.js"
       - "package.json"
       - "capacitor.config.json"
@@ -36,11 +38,12 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html style.css app.js nex-pet.js www/
+          cp index.html style.css app.js auth.js auth-config.js nex-pet.js www/
 
       - name: Check JavaScript syntax
         run: |
           node --check app.js
+          node --check auth.js
           node --check nex-pet.js
           node --check server/index.js
 

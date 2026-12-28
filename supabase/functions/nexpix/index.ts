@@ -52,10 +52,27 @@ async function provider(key: string, path: string, body?: Record<string, unknown
   if (response.status === 404) throw new HttpError(404, "Registro de teste não encontrado.");
   if (!response.ok || !data || typeof data !== "object") {
     const detail = data?.code;
+    const phase = body ? "criação" : path.includes("/balance") ? "saldo" : "consulta";
+    // Identify validation fields without returning provider messages, credentials or personal data.
+    const indicators = [data?.message, data?.errors, data?.code].map(item => JSON.stringify(item) || "").join(" ").toLowerCase();
+    const fields = [
+      ["cpf", /cpf|responsibledocument|documento|document/],
+      ["e-mail", /email|e-mail/],
+      ["telefone", /phone|telefone/],
+      ["valor", /amount|valor/],
+      ["subconta", /sub.?account|subconta/],
+      ["referência", /externalid|external_id/],
+    ].filter(([, pattern]) => (pattern as RegExp).test(indicators)).map(([label]) => label);
+    console.warn("NEXPIX_SANDBOX_PROVIDER", JSON.stringify({ phase, status: response.status, fields }));
     if (detail === "SUB_ACCOUNT_NOT_APPROVED") throw new HttpError(409, "A subconta de teste ainda não foi aprovada.");
     if (detail === "SUB_ACCOUNTS_NOT_ENABLED") throw new HttpError(409, "Ative Subcontas no ambiente de teste Pagnovo.");
     if (response.status === 401 || response.status === 403) throw new HttpError(503, "Verifique as permissões da chave de teste no Pagnovo.");
-    throw new HttpError(502, "Pagnovo não confirmou a solicitação de teste. Consulte novamente antes de criar outra.");
+    if (response.status === 400 || response.status === 422) {
+      throw new HttpError(400, "Pagnovo recusou a " + phase + " de teste (HTTP " + response.status + ")." + (fields.length ? " Verifique: " + fields.join(", ") + "." : " Verifique os dados do teste no painel."));
+    }
+    if (response.status === 409) throw new HttpError(409, "Pagnovo informou conflito na " + phase + " (409). Consulte a cobrança antes de repetir.");
+    if (response.status === 429) throw new HttpError(429, "Pagnovo limitou as solicitações. Aguarde e consulte antes de repetir.");
+    throw new HttpError(502, "Pagnovo não confirmou a " + phase + " de teste (HTTP " + response.status + "). Consulte novamente antes de criar outra.");
   }
   return data;
 }

@@ -1,0 +1,4 @@
+project_id = "aanvpmywpbcobcdixggi"
+
+[functions.nex-ai]
+verify_jwt = false

@@ -40,7 +40,8 @@ jobs:
 
       - name: Check JavaScript syntax
         run: |
-          node --check app.js\n          node --check nex-pet.js
+          node --check app.js
+          node --check nex-pet.js
           node --check server/index.js
 
       - name: Install dependencies

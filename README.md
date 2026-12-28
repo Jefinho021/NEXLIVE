@@ -28,8 +28,7 @@ Esta é uma **interface MVP**, não um serviço de streaming em produção. Aind
 6. Aplicativo desktop opcional para o overlay animado NEX PET e captura de teclado com consentimento.
 
 ## Regra de taxa NEXLIVE (definida, ainda não ativa em produção)
-- Apoios de até R$ 5,00: 0% NEXLIVE.
-- Acima de R$ 5,00: 2% NEXLIVE.
+- Todos os apoios: 2% NEXLIVE, calculados em centavos e arredondados ao centavo mais próximo. Margem líquida sujeita ao custo do provedor.
 A viabilidade depende das tarifas do provedor, custos, tributos, chargebacks e regras de pagamento.
 
 Projeto em desenvolvimento.

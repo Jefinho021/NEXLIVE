@@ -16,7 +16,7 @@ Esta integração é **somente de teste**. Rejeita chaves que não começam com 
 
 ## Antes de liberar dinheiro real
 
-- Confirme com Pagnovo se a taxa variável por valor (0% até R$5, 2% acima de R$5) pode ser configurada sem alterar tarifas enquanto existem cobranças simultâneas. As taxas documentadas por vendedor e método têm valor fixo/percentual e tarifa mínima do provedor. Não há garantia da regra por faixa. Não troque taxas por transação.
+- A nova regra comercial é 2% sobre todas as doações. Para validar no Sandbox, configure a taxa PIX percentual de 2% na subconta de teste ou taxa padrão (sem adicionar valor fixo). A tarifa total do vendedor e a margem efetiva da plataforma são distintas: em produção o custo contratado do Pagnovo é deduzido da taxa, e pode impor um mínimo. Confirme os custos e o percentual efetivo antes de habilitar dinheiro real. Não troque taxas por transação.
 - Confirme os custos e modelo de subconta. Cadastro de vendedores, verificação de identidade e consentimento devem seguir o provedor. Na modalidade documentada, saque é limitado ao CPF/CNPJ do titular cadastrado como chave Pix no banco.
 - Implemente checkout público próprio autenticado no servidor e faça validação antifraude, limites, idempotência persistente, webhooks V2 assinados, conciliação por API, reversões e monitoramento. Não reutilize o código de Sandbox como produção.
 - Separe chaves de leitura, cobrança e saque. Saque exige autorização própria, restrição de IP e confirmação das condições do provedor. Não ative saques antes da validação.

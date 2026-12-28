@@ -53,14 +53,20 @@ $("checkStream").addEventListener("click", () => {
   });
   updateSummary();
 })();
+// 2% on every new donation; split using integer cents and round to the nearest cent.
+function nexPixSplit(value) {
+  const cents = Math.round(value * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  const feeCents = Math.round(cents * 2 / 100);
+  return { amount: cents / 100, fee: feeCents / 100, net: (cents - feeCents) / 100 };
+}
 $("simulate").addEventListener("click", () => {
-  const amount = Number($("donation").value);
-  if (!Number.isFinite(amount) || amount <= 0) {
+  const split = nexPixSplit(Number($("donation").value));
+  if (!split) {
     $("donationResult").textContent = "Digite um valor maior que zero.";
     return;
   }
-  const fee = amount <= 5 ? 0 : Math.round(amount * 2) / 100;
-  const streamerNet = Math.round((amount - fee) * 100) / 100;
+  const {amount, fee, net:streamerNet} = split;
   const money = value => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
   $("donationResult").textContent = "Simulação: apoio de " + money(amount) +
     " · streamer: " + money(streamerNet) + " · NEXLIVE: " + money(fee) +
@@ -609,17 +615,15 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
     }
     entries.forEach(item => {
       const row = document.createElement("div"); row.className = "demo-ledger-row";
-      const label = document.createElement("span"); label.textContent = item.when + " · Apoio de teste";
+      const label = document.createElement("span"); label.textContent = item.when + (item.rate === 2 ? " · Apoio de teste (2%)" : " · Apoio de teste anterior");
       const value = document.createElement("strong"); value.textContent = "+" + money(item.net);
       row.append(label, value); list.append(row);
     });
   }
   simulateButton.addEventListener("click", () => {
-    const amount = Number(amountInput.value);
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    const fee = amount <= 5 ? 0 : Math.round(amount * 2) / 100;
-    const net = Math.max(0, Math.round((amount - fee) * 100) / 100);
-    entries.unshift({net, when:new Date().toLocaleString("pt-BR")});
+    const split = nexPixSplit(Number(amountInput.value));
+    if (!split) return;
+    entries.unshift({net:split.net, rate:2, when:new Date().toLocaleString("pt-BR")});
     entries = entries.slice(0,50);
     try { localStorage.setItem(KEY, JSON.stringify(entries)); } catch {}
     render();
@@ -649,7 +653,7 @@ function nexLocalAnswer(question, context = {}) {
     {pattern:/\b(internet|wifi|wi-fi|conexao|rede|upload|desconectando|ping)\b/, reply: () => "Teste a velocidade de upload e a estabilidade da rede antes da live. Use Wi-Fi estável perto do roteador, evite downloads em paralelo e deixe margem entre seu upload disponível e o bitrate escolhido. Se houver travamentos, reduza resolução e bitrate. O NEXLIVE não mede sua rede automaticamente nesta aba."},
     {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A câmera remota aparece na prévia; ainda não é composta automaticamente na saída RTMP. Não compartilhe o código da sala publicamente."},
     {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. As cenas e fontes existentes são uma prévia; verifique a integração real antes de transmitir."},
-    {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 0% até R$ 5 e 2% acima de R$ 5, antes de eventuais custos do provedor. O NEXPIX tem uma área Pagnovo Sandbox, separada das simulações locais; pagamentos e saques reais permanecem desativados. Nunca envie dados bancários ou sua chave Pix neste chat."},
+    {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 2% sobre todas as doações, antes de eventuais custos do provedor. O NEXPIX tem uma área Pagnovo Sandbox, separada das simulações locais; pagamentos e saques reais permanecem desativados. Nunca envie dados bancários ou sua chave Pix neste chat."},
     {pattern:/\b(oi|ola|opa|bom dia|boa tarde|boa noite|ajuda)\b/, reply: () => "Olá! Sou o guia local do NEXLIVE. Posso ajudar com FPS, qualidade, gravação, áudio, conexão, RTMP, câmera, cenas e títulos. Conte qual é o seu objetivo ou problema."}
   ];
   const found = answers.find(entry => entry.pattern.test(q));

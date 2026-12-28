@@ -80,7 +80,7 @@ $("pet").addEventListener("change", (event) => {
   const faces = {"NEX Roxinho":"◕‿◕","NEX Azul":"(•‿•)","NEX Gatinho":"ฅ^•ﻌ•^ฅ","NEX Robô":"[ o_o ]"};
   $("petPreview").innerHTML = faces[pet] + "<small>" + pet + "</small>";
 });
-// NEXLIVE Studio Pro: controles de interface demonstrativos
+// NEXLIVE Studio: cenas e controles da composição Android.
 let activeScene = "Gameplay";
 const sceneName = document.getElementById("previewSceneName");
 function setScene(scene) {
@@ -89,20 +89,50 @@ function setScene(scene) {
   document.querySelectorAll(".scene").forEach(item => item.classList.toggle("active", item.dataset.scene === scene));
   activeScene = scene;
   sceneName.textContent = activeScene.toUpperCase();
-  document.getElementById("sceneStatus").textContent = "Cena: " + activeScene;
-  document.getElementById("previewSourceName").textContent = activeScene === "Starting Soon" ? "Sua live vai começar" : activeScene === "BRB" ? "Intervalo rápido" : activeScene === "Just Chatting" ? "Câmera + Chat" : "Captura de jogo + Microfone";
+  document.getElementById("sceneStatus").textContent = "Cena selecionada: " + activeScene;
+  window.dispatchEvent(new Event("nex-scene-changed"));
+  document.getElementById("previewSourceName").textContent = activeScene === "Starting Soon" ? "Sua live vai começar" : activeScene === "BRB" ? "Intervalo rápido" : activeScene === "Just Chatting" ? "Câmera opcional + gameplay" : "Captura de jogo + Microfone";
 }
 document.querySelectorAll(".scene").forEach(button => button.addEventListener("click", () => setScene(button.dataset.scene)));
-function updateSources(){const enabled=[...document.querySelectorAll("[data-source]")].filter(x=>x.checked).map(x=>x.dataset.source);document.getElementById("sourceStatus").textContent=enabled.length+" fonte(s) selecionada(s): "+(enabled.join(", ")||"nenhuma");document.getElementById("previewSourceName").textContent=enabled.join(" + ")||"Cena sem fontes";}
-document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change",updateSources));
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
-// Native Android live studio: independent from visual scene preview.
+// Native Android live studio: composition is encoded by RootEncoder.
 (() => {
   const el = id => document.getElementById(id);
   const button = el("startLive");
   const native = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
-  let pending = false, snapshot = null, mixerTimer;
-  const configIds = ["server","streamKey","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether"];
+  let pending = false, snapshot = null, mixerTimer, overlayImage = "", imageLoading = false;
+  function composition(alert = "") {
+    return {scene:activeScene, facecam:el("liveFacecam").checked, overlayText:el("overlayText").value.trim(), overlayImage,
+      cameraCorner:el("cameraCorner").value,cameraRotation:Number(el("cameraRotation").value),alert};
+  }
+  async function applyLayout(alert = "") {
+    if (imageLoading) {el("sourceStatus").textContent="Aguarde o processamento da imagem.";return;}
+    if (!snapshot?.live || !snapshot.busy || !native()) {
+      el("sourceStatus").textContent=alert ? "Inicie a live Android para exibir o alerta." : "Layout preparado para a próxima live Android.";return;
+    }
+    try { await native().setComposition(composition(alert)); el("sourceStatus").textContent=alert?"Alerta solicitado por 5 segundos.":"Layout enviado ao compositor Android."; }
+    catch(e) {el("sourceStatus").textContent=e.message||"Não foi possível aplicar o layout.";}
+  }
+  window.addEventListener("nex-scene-changed",()=>applyLayout());
+  el("applyComposition").addEventListener("click",()=>applyLayout());
+  el("showOverlayAlert").addEventListener("click",()=>{const msg=el("overlayAlert").value.trim(); if(msg)applyLayout(msg);else el("sourceStatus").textContent="Digite uma mensagem para o alerta.";});
+  el("clearOverlay").addEventListener("click",()=>{overlayImage="";el("overlayFile").value="";applyLayout();});
+  el("overlayFile").addEventListener("change",async()=>{
+    const file=el("overlayFile").files[0]; if(!file)return;
+    if(file.size>10*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type)){el("sourceStatus").textContent="Escolha uma imagem PNG, JPEG ou WebP de até 10 MB.";el("overlayFile").value="";return;}
+    imageLoading=true;const url=URL.createObjectURL(file);
+    try{
+      const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,480/Math.max(img.naturalWidth,img.naturalHeight));
+      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+      let data=canvas.toDataURL("image/png").split(",")[1];
+      if(data.length>199000)data=canvas.toDataURL("image/webp",0.72).split(",")[1];
+      if(data.length>199000)throw new Error("Imagem muito detalhada. Escolha uma imagem menor.");
+      overlayImage=data;el("sourceStatus").textContent="Imagem preparada. Toque em Aplicar layout.";
+    }catch(e){el("sourceStatus").textContent=e.message||"Imagem inválida.";el("overlayFile").value="";}
+    finally{URL.revokeObjectURL(url);imageLoading=false;}
+  });
+  const configIds = ["server","streamKey","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether","liveFacecam"];
   function render(status) {
     snapshot = status;
     const liveBusy = status.busy && status.live;
@@ -115,6 +145,8 @@ document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change
     el("liveActualBitrate").textContent = status.live && status.busy ? Math.round((status.bitrate || 0)/1000)+" kbps" : "—";
     el("liveDropped").textContent = status.live && status.busy ? String(status.droppedFrames || 0) : "—";
     el("liveResolution").textContent = status.live && status.busy && status.width ? status.width+"×"+status.height : "—";
+    el("cameraState").textContent=status.live&&status.busy ? "Facecam: "+(status.cameraState||"aguardando") : "Câmera inativa.";
+    if(status.scene && status.live && status.busy) el("sceneStatus").textContent="Cena no compositor: "+status.scene;
     if (status.live || status.busy) el("liveDetails").textContent = status.message || "";
     else if (!pending) el("liveDetails").textContent = "Aguardando início da transmissão.";
   }
@@ -150,9 +182,11 @@ document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change
         const result = await native().requestPermissions({permissions:["microphone"]});
         if (result?.microphone !== "granted" && result?.microphone?.granted !== true) throw new Error("Permissão de áudio não concedida.");
       }
+      if(imageLoading) throw new Error("Aguarde o processamento da imagem.");
+      if(el("liveFacecam").checked) {const p=await native().requestPermissions({permissions:["camera"]});if(p?.camera!=="granted")throw new Error("Permissão de câmera não concedida.");}
       const permission = await native().requestCapturePermission();
       if (!permission.granted) throw new Error("Captura não autorizada.");
-      await native().startLive({url,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:el("liveRecordTogether").checked,...volume()});
+      await native().startLive({url,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:el("liveRecordTogether").checked,...volume(),...composition()});
       el("liveDetails").textContent = "Preparando o encoder; aguarde a confirmação do servidor.";
     } catch (e) { el("streamMessage").textContent = e.message || "Falha ao iniciar a live."; }
     finally { pending = false; await refresh(); button.disabled = !!(snapshot?.busy && !snapshot?.live); }
@@ -652,7 +686,7 @@ function nexLocalAnswer(question, context = {}) {
     {pattern:/\b(fps|travando|trava|travamento|lag|otimizar|otimizacao|desempenho|pesado|resolucao|qualidade|bitrate|esquentando|aquecendo|lento|delay)\b/, reply: () => "Comece por 720p e 30 FPS para reduzir o esforço do aparelho. Feche sobreposições e apps desnecessários, reduza os gráficos do jogo e teste a temperatura e estabilidade. Para uma transmissão real, um ponto de partida é H.264 a 2.500–4.000 kbps, ajustado ao upload e à plataforma. A configuração é uma recomendação, não uma alteração automática. Confira o estado da conexão e o bitrate medido no monitor."},
     {pattern:/\b(internet|wifi|wi-fi|conexao|rede|upload|desconectando|ping)\b/, reply: () => "Teste a velocidade de upload e a estabilidade da rede antes da live. Use Wi-Fi estável perto do roteador, evite downloads em paralelo e deixe margem entre seu upload disponível e o bitrate escolhido. Se houver travamentos, reduza resolução e bitrate. O NEXLIVE não mede sua rede automaticamente nesta aba."},
     {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A câmera remota aparece na prévia; ainda não é composta automaticamente na saída RTMP. Não compartilhe o código da sala publicamente."},
-    {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. As cenas e fontes existentes são uma prévia; verifique a integração real antes de transmitir."},
+    {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. No APK Android, as cenas, textos e imagens opcionais são enviados ao compositor nativo. As cenas de intervalo não silenciam automaticamente o áudio. Confirme o resultado em uma live privada de teste."},
     {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 2% sobre todas as doações, antes de eventuais custos do provedor. O NEXPIX tem uma área Pagnovo Sandbox, separada das simulações locais; pagamentos e saques reais permanecem desativados. Nunca envie dados bancários ou sua chave Pix neste chat."},
     {pattern:/\b(oi|ola|opa|bom dia|boa tarde|boa noite|ajuda)\b/, reply: () => "Olá! Sou o guia local do NEXLIVE. Posso ajudar com FPS, qualidade, gravação, áudio, conexão, RTMP, câmera, cenas e títulos. Conte qual é o seu objetivo ou problema."}
   ];

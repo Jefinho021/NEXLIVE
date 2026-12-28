@@ -27,6 +27,7 @@
     document.body.classList.add("nexlive-authenticated");
     const status = document.querySelector(".topbar .status");
     if (status) status.textContent = user?.user_metadata?.display_name || user?.email || "CONECTADO";
+    const logout = $("authLogout"); if (logout) logout.hidden = false;
   }
   function friendlyError(error) {
     const text = String(error?.message || "Não foi possível concluir. Tente novamente.");
@@ -82,9 +83,10 @@
     } catch(error) { setMessage(friendlyError(error), true); }
     finally { submit.disabled = false; }
   });
+  $("authLogout")?.addEventListener("click", async () => { await window.NEXLIVE_AUTH?.signOut?.(); });
   client.auth.onAuthStateChange((event,session) => {
     if (session?.user && ["SIGNED_IN","TOKEN_REFRESHED"].includes(event)) enterApp(session.user);
-    if (event === "SIGNED_OUT") { gate.hidden = false; switchMode("login"); }
+    if (event === "SIGNED_OUT") { gate.hidden = false; const logout = $("authLogout"); if (logout) logout.hidden = true; switchMode("login"); }
   });
   window.NEXLIVE_AUTH = {
     signOut: async () => { const {error} = await client.auth.signOut(); if (error) setMessage(friendlyError(error), true); }

@@ -25,7 +25,7 @@ async function main(){
     openYouTubeStudio:async()=>{openCalls++}
   };
   const poll={subscribe(fn){listener=fn;fn(status)},async refresh(){listener(status);return status}};
-  const ctx={URL,Event:class{constructor(type){this.type=type}},console,setTimeout,clearTimeout,$:el,document:{getElementById:el},window:{Capacitor:{isNativePlatform:()=>true,Plugins:{NexCapture:fake}},addEventListener(){},nexExtraEndpoints:()=>["rtmp://other.example/live/dummy"]},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},nexSceneEditor:{payload:()=>({scene:"BRB",overlayText:"Test",overlayImage:"",layout:"{}"})},nexNativeStatus:poll};
+  const ctx={URL,Event:class{constructor(type){this.type=type}},console,setTimeout,clearTimeout,$:el,document:{getElementById:el},window:{Capacitor:{isNativePlatform:()=>true,Plugins:{NexCapture:fake}},addEventListener(){},dispatchEvent(){},nexExtraEndpoints:()=>["rtmp://other.example/live/dummy"]},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},nexSceneEditor:{payload:()=>({scene:"BRB",overlayText:"Test",overlayImage:"",layout:"{}"})},nexNativeStatus:poll};
   vm.runInNewContext(source+"\nthis.endpoint=nexLiveEndpoint;",ctx);
   assert.equal(el("server").value,"rtmps://a.rtmps.youtube.com:443/live2");
   assert.throws(()=>ctx.endpoint("rtmps://not-youtube.example/live2","test-key",true));

@@ -23,6 +23,7 @@
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-monitor" id="btn-monitor" data-tab="tab-monitor"><span aria-hidden="true" class="area-icon">◴</span><span>Áudio e monitor</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-chat" id="btn-chat" data-tab="tab-chat"><span aria-hidden="true" class="area-icon">▤</span><span>Chat da live</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-community" id="btn-community" data-tab="tab-community"><span aria-hidden="true" class="area-icon">💬</span><span>Comunidade</span></button>
+<button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-creator" id="btn-creator" data-tab="tab-creator"><span aria-hidden="true" class="area-icon">⚡</span><span>Ferramentas</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-plans" id="btn-plans" data-tab="tab-plans"><span aria-hidden="true" class="area-icon">♛</span><span>Planos</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-pet" id="btn-pet" data-tab="tab-pet"><span aria-hidden="true" class="area-icon">🐱</span><span>Bongo Cat</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-ai" id="btn-ai" data-tab="tab-ai"><span aria-hidden="true" class="area-icon">✦</span><span>NEX AI</span></button>
@@ -99,18 +100,56 @@
   <details class="community-rules"><summary>Regras da comunidade</summary><p>Respeite os outros. Não envie spam, golpes, ameaças, informações pessoais ou senhas. As mensagens são visíveis aos membros conectados; denúncias ficam registradas para análise da equipe. Você pode silenciar membros neste aparelho e remover suas mensagens.</p></details>
   <button class="button ghost" type="button" data-open-tab="tab-plans">Conhecer planos e selos</button>
 </article></section>
+<section class="tab-panel" id="tab-creator" role="tabpanel" aria-labelledby="btn-creator" hidden>
+<div class="grid area-grid creator-grid">
+  <article class="panel creator-panel">
+    <div class="panel-heading"><h3>Perfis por jogo</h3><span class="mini-status">ATÉ 12</span></div>
+    <p class="muted">Salve as configurações de gravação e live. Nenhuma chave de transmissão é guardada.</p>
+    <label>Nome do perfil<input id="creatorProfileName" maxlength="32" placeholder="Ex.: Free Fire · modo leve" autocomplete="off"></label>
+    <button class="button primary" id="creatorSaveProfile" type="button" disabled>Salvar configurações atuais</button>
+    <label>Meus perfis<select id="creatorProfileList" disabled><option value="">Nenhum perfil salvo</option></select></label>
+    <div id="creatorProfileDetails" class="result">Escolha um perfil salvo.</div>
+    <div class="actions"><button id="creatorApplyProfile" class="button secondary" type="button" disabled>Aplicar perfil</button><button id="creatorDeleteProfile" class="button ghost" type="button" disabled>Excluir</button></div>
+    <details class="creator-backup"><summary>Backup e transferência de perfis</summary><p class="muted">Copie o código para guardar fora do aparelho. Para recuperar, cole-o abaixo e importe. Não é backup na nuvem.</p><textarea id="creatorBackupCode" rows="4" maxlength="32000" placeholder="Código dos perfis JSON" spellcheck="false" autocapitalize="none"></textarea><div class="actions"><button class="button ghost" id="creatorExportProfiles" type="button" disabled>Gerar backup</button><button class="button secondary" id="creatorImportProfiles" type="button" disabled>Importar</button></div></details>
+    <p id="creatorProfileStatus" class="muted" role="status">Entre para salvar seus perfis neste aparelho.</p>
+  </article>
+  <article class="panel creator-panel">
+    <h3>Kit de cenas</h3><p class="muted">Adicione modelos originais editáveis sem marca-d'água. Cada modelo cria uma nova cena.</p>
+    <div class="creator-template-grid">
+      <button type="button" class="creator-template" data-creator-template="focus"><span class="template-art template-focus"><i></i><b></b><em></em></span><strong>Foco competitivo</strong><small>Gameplay em destaque</small></button>
+      <button type="button" class="creator-template" data-creator-template="talk"><span class="template-art template-talk"><i></i><b></b><em></em></span><strong>Facecam destaque</strong><small>Câmera e conversa</small></button>
+      <button type="button" class="creator-template" data-creator-template="start"><span class="template-art template-start"><i></i><b></b><em></em></span><strong>Neon inicial</strong><small>Começando a live</small></button>
+      <button type="button" class="creator-template" data-creator-template="break"><span class="template-art template-break"><i></i><b></b><em></em></span><strong>Pausa noturna</strong><small>Intervalo da live</small></button>
+    </div>
+    <p class="muted" id="creatorSceneStatus" role="status">Os modelos não ativam a câmera nem iniciam uma live. Use o modo manual para transmitir cenas.</p>
+  </article>
+  <article class="panel creator-panel">
+    <h3>Checklist pré-live</h3><p class="muted">Confira o que foi configurado antes de entrar ao vivo. Este teste não envia a chave ou inicia transmissão.</p>
+    <label>Seu upload medido em Mbps (opcional)<input id="creatorUploadMbps" type="number" min="0.1" max="10000" step="0.1" inputmode="decimal" placeholder="Ex.: 10"></label>
+    <button id="creatorCheckLive" class="button primary" type="button">Conferir preparação</button>
+    <div id="creatorChecklist" class="creator-checklist" role="status"><p class="muted">Aguardando conferência.</p></div>
+    <button class="button ghost" data-open-tab="tab-lives" type="button">Ir para configurações de live</button>
+  </article>
+  <article class="panel creator-panel">
+    <div class="panel-heading"><h3>Relatórios das lives</h3><span class="mini-status">LOCAL</span></div>
+    <p class="muted">Métricas reais do encoder Android durante a conexão, inclusive no fundo. O FPS medido não é o FPS do jogo. Sem medir audiência nem enviar dados.</p>
+    <p id="creatorReportStatus" class="result" role="status">Nenhuma live registrada neste aparelho.</p>
+    <div id="creatorReportList" class="creator-report-list"></div>
+    <button id="creatorClearReports" class="button ghost" type="button" disabled>Limpar relatórios locais</button>
+  </article>
+</div></section>
 <section class="tab-panel" id="tab-plans" role="tabpanel" aria-labelledby="btn-plans" hidden>
 <article class="panel plans-panel">
   <div class="panel-heading"><h3>Planos NEXLIVE</h3><span class="mini-status">MEMBROS</span></div>
   <div class="current-membership"><div><span class="muted">Seu plano atual</span><strong id="currentPlan">—</strong></div><span id="currentVerification" class="muted">Verificação não consultada</span></div>
   <div class="plan-grid">
     <article class="plan-card"><span class="plan-mark plan-free">N</span><h4>Grátis</h4><p class="plan-price">R$ 0</p><ul><li>Gravação e transmissão</li><li>NEXPIX e comunidade</li><li>Sem marca-d'água obrigatória</li></ul><span class="plan-note">Plano base</span></article>
-    <article class="plan-card plan-pro"><span class="member-badge pro-badge">PRO</span><h4>NEXLIVE Pro</h4><p class="plan-price">Em preparação</p><ul><li>Selo PRO no seu perfil e chat</li><li>Extras premium a definir</li></ul><span class="plan-note">Assinatura ainda indisponível</span></article>
-    <article class="plan-card plan-ultra"><span class="member-badge ultra-badge">ULTRA</span><h4>NEXLIVE Ultra</h4><p class="plan-price">Em preparação</p><ul><li>Selo ULTRA exclusivo no chat</li><li>Extras premium a definir</li></ul><span class="plan-note">Assinatura ainda indisponível</span></article>
+    <article class="plan-card plan-pro"><span class="member-badge pro-badge">PRO</span><h4>NEXLIVE Pro</h4><p class="plan-price">Em preparação</p><ul><li>Perfis por jogo e kits de cena (teste grátis)</li><li>Backup local de perfis (teste grátis)</li><li>Selo PRO de assinante</li></ul><span class="plan-note">Assinatura ainda indisponível</span></article>
+    <article class="plan-card plan-ultra"><span class="member-badge ultra-badge">ULTRA</span><h4>NEXLIVE Ultra</h4><p class="plan-price">Em preparação</p><ul><li>Recursos Pro</li><li>Relatórios de desempenho (teste grátis)</li><li>Selo ULTRA · automações futuras</li></ul><span class="plan-note">Assinatura ainda indisponível</span></article>
   </div>
   <div class="community-verification"><span class="member-badge verified-badge" aria-hidden="true">✓</span><div><h4>Verificação de perfil</h4><p class="muted">O selo azul identifica perfis verificados pela administração. PRO e ULTRA são selos de assinatura, não confirmação de identidade. Nenhum selo pode ser ativado pelo próprio usuário.</p></div></div>
-  <p class="notice" id="plansStatus" role="status">Preços e benefícios premium serão definidos antes de habilitar compras. O acesso gratuito continua disponível.</p>
-  <button class="button ghost" type="button" id="plansRefresh">Atualizar meu plano</button>
+  <p class="notice" id="plansStatus" role="status">As novas ferramentas estão em teste gratuito. Preços, backup em nuvem e demais vantagens serão definidos antes de habilitar compras.</p>
+  <div class="actions"><button class="button ghost" type="button" id="plansRefresh">Atualizar meu plano</button><button class="button secondary" type="button" data-open-tab="tab-creator">Experimentar ferramentas</button></div>
 </article></section>
 <section class="tab-panel" id="tab-pet" role="tabpanel" aria-labelledby="btn-pet" hidden>
 <div class="grid area-grid area-pet"><article class="panel"><div class="feature-icon">⌨</div><h3>Bongo Cat</h3><p class="notice">Arte oficial ainda não integrada. O modelo disponível é o NEX Bongo, criação original do aplicativo, sem vínculo com o Bongo Cat oficial.</p><label>Modelo disponível<select id="pet"><option value="NEX Bongo">NEX Bongo (original NEXLIVE)</option></select></label><p class="muted"><a href="https://bongo.cat" target="_blank" rel="noopener noreferrer">Conhecer o Bongo Cat original</a> · <a href="https://store.steampowered.com/app/3419430/Bongo_Cat/" target="_blank" rel="noopener noreferrer">Bongo Cat na Steam</a></p><div class="pet-preview" id="petPreview"><span class="pet-preview-cat">🐱</span><small>NEX Bongo · modelo original do app</small></div>

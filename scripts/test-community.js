@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
-const code=source.slice(source.indexOf("// NEXLIVE community: authenticated"));
+const code=source.slice(source.indexOf("// NEXLIVE community: authenticated"),source.indexOf("// Creator toolkit:"));
 const A="11111111-1111-4111-8111-111111111111",B="22222222-2222-4222-8222-222222222222";
 const R="33333333-3333-4333-8333-333333333333",S="44444444-4444-4444-8444-444444444444";
 const now="2026-12-28T17:00:00.000Z";

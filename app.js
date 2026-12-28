@@ -172,8 +172,28 @@ const nexSceneEditor = (() => {
   $("cameraCorner").addEventListener("change",()=>corner("camera",$("cameraCorner").value));
   $("nexBongoCorner").addEventListener("change",()=>corner("bongo",$("nexBongoCorner").value));
   for(const id of ["liveFacecam","lanEnabled","nexBongoLive"])$(id).addEventListener("change",content);
+  // Original template pack: create a separate scene rather than replace the user's layout.
+  function addCreatorTemplate(key){
+    if(scenes.length>=8)return false;
+    const options={
+      focus:["Foco competitivo","Gameplay","VAMOS JOGAR"],
+      talk:["Facecam destaque","Just Chatting","CONVERSANDO"],
+      start:["Neon inicial","Starting Soon","A LIVE VAI COMEÇAR"],
+      break:["Pausa noturna","BRB","JÁ VOLTO"]
+    };
+    if(!Object.hasOwn(options,key))return false;
+    const [name,type,text]=options[key],s=make(freshId(),name,type,text);
+    for(const o of ["landscape","portrait"]){
+      const l=s.layouts[o],portrait=o==="portrait";
+      l.image.visible=false;l.bongo.visible=false;
+      if(key==="focus"){l.background="#0d2637";l.game=box(0,0,100,100);l.camera=portrait?box(63,67,34,17):box(76,68,21,28);l.text=portrait?box(3,5,94,9):box(3,4,48,11);}
+      if(key==="talk"){l.background="#24143d";l.game=portrait?box(4,4,92,46):box(4,8,58,84);l.camera=portrait?box(21,55,58,31):box(65,8,31,63);l.text=portrait?box(4,88,92,10):box(65,76,31,18);}
+      if(key==="start"||key==="break"){l.game.visible=false;l.camera.visible=false;l.text=box(8,35,84,30);l.background=key==="start"?"#29184f":"#102c40";}
+    }
+    scenes.push(s);activate(s.id,false);return true;
+  }
   show();
-  return {current,layout,activateTemplate(type){const item=scenes.find(s=>s.type===type);if(item)activate(item.id);},preview:content,setImage(id,data){const s=scenes.find(x=>x.id===id);if(!s)return false;s.image=data;if(id===activeId)content();save();return true;},payload(){const s=current();return {scene:s.type,overlayText:s.text,overlayImage:s.image,layout:JSON.stringify({...layout(),name:s.name})};}};
+  return {current,layout,addCreatorTemplate,activateTemplate(type){const item=scenes.find(s=>s.type===type);if(item)activate(item.id);},preview:content,setImage(id,data){const s=scenes.find(x=>x.id===id);if(!s)return false;s.image=data;if(id===activeId)content();save();return true;},payload(){const s=current();return {scene:s.type,overlayText:s.text,overlayImage:s.image,layout:JSON.stringify({...layout(),name:s.name})};}};
 })();
 function setScene(type){nexSceneEditor.activateTemplate(type);}
 window.addEventListener("load",()=>nexSceneEditor.preview());
@@ -380,6 +400,7 @@ const nexNativeStatus=(()=>{
       if(!youtube&&el("liveFacecam").checked) {const p=await native().requestPermissions({permissions:["camera"]});if(p?.camera!=="granted")throw new Error("Permissão de câmera não concedida.");}
       const permission = await native().requestCapturePermission();
       if (!permission.granted) throw new Error("Captura não autorizada.");
+      window.dispatchEvent(new Event("nexlive-live-start-requested"));
       await native().startLive({url,simpleLive:youtube,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:!youtube&&el("liveRecordTogether").checked,localLink,extraUrls,...volume(),...composition()});
       el("streamKey").blur();el("streamKey").value="";
       el("youtubePrivate").checked=false;
@@ -1556,7 +1577,7 @@ function nexLocalAnswer(question, context = {}) {
       const value=badges.get(id)||membership(null);
       $("currentPlan").textContent=value.plan==="free"?"Grátis":value.plan==="pro"?"Pro":"Ultra";
       $("currentVerification").textContent=value.verified?"✓ Perfil verificado":"Perfil não verificado";
-      $("plansStatus").textContent="Preços e benefícios premium serão definidos antes de habilitar compras. O acesso gratuito continua disponível.";
+      $("plansStatus").textContent="As novas ferramentas estão em teste gratuito. Preços, backup em nuvem e demais vantagens serão definidos antes de habilitar compras.";
     }catch{if(gen===planGen){$("currentPlan").textContent="—";$("currentVerification").textContent="Verificação indisponível";$("plansStatus").textContent="Não foi possível consultar o plano. Tente atualizar."}}
     finally{if(gen===planGen){planBusy=false;controls();}}
   }
@@ -1620,4 +1641,184 @@ function nexLocalAnswer(question, context = {}) {
   $("authLogout")?.addEventListener("click",()=>resetUser(null));
   controls();
   const initGen=generation;window.NEXLIVE_AUTH?.getIdentity?.().then(identity=>{if(initGen===generation)resetUser(identity?.userId||null);}).catch(()=>{});
+})();
+
+// Creator toolkit: explicit allowlists; never serialize stream keys, tokens or financial data.
+const nexCreatorFields=Object.freeze(["Quality","Fps","Bitrate","Orientation","Audio"]);
+function nexCreatorSettings(value){
+  if(!value||typeof value!=="object")return null;
+  const quality=Number(value.quality),fps=Number(value.fps),bitrate=Number(value.bitrate);
+  if(![480,720,1080].includes(quality)||![30,60].includes(fps)||!Number.isInteger(bitrate)||bitrate<500||bitrate>12000||
+     !["landscape","portrait"].includes(value.orientation)||!["system-mic","system","mic","none"].includes(value.audio))return null;
+  return {quality,fps,bitrate,orientation:value.orientation,audio:value.audio};
+}
+function nexCreatorProfile(value){
+  const name=typeof value?.name==="string"?value.name.trim().replace(/[\u0000-\u001f\u007f]/g,""):"";
+  if(!name||name.length>32)return null;
+  const live=nexCreatorSettings(value.live),record=nexCreatorSettings(value.record);
+  return live&&record?{name,live,record}:null;
+}
+function nexCreatorUpload(bitrate,destinations=1){
+  const n=Number(bitrate);
+  return Number.isInteger(n)&&n>=500&&n<=12000&&Number.isInteger(destinations)&&destinations>=1&&destinations<=3
+    ?Math.ceil((n+128)*destinations*1.5/100)/10:null;
+}
+function nexCreatorReport(status){
+  if(!status||!status.live||status.busy||typeof status.reportSessionId!=="string"||
+    !/^[0-9a-f-]{36}$/i.test(status.reportSessionId)||!Number.isSafeInteger(status.reportStartedAt)||status.reportStartedAt<=0)return null;
+  const integer=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
+  const samples=integer(status.reportSamples,100000000),bitrateSamples=integer(status.reportBitrateSamples,100000000);
+  const fpsSum=integer(status.reportFpsSum,100000000000),bitrateSum=integer(status.reportBitrateSum,Number.MAX_SAFE_INTEGER);
+  const fps=samples&&fpsSum!==null?Math.round(fpsSum/samples*10)/10:null;
+  const bitrate=bitrateSamples&&bitrateSum!==null?Math.round(bitrateSum/bitrateSamples/1000):null;
+  return {id:status.reportSessionId,date:status.reportStartedAt,duration:integer(status.elapsedMs,31536000000)??0,
+    samples:samples??0,fps,bitrate,requestedFps:integer(status.requestedFps,120),targetBitrate:integer(status.targetBitrate,12000000),
+    dropped:integer(status.reportMaxDropped,Number.MAX_SAFE_INTEGER),thermal:integer(status.reportPeakThermal,6),outcome:status.state==="error"?"error":"ended"};
+}
+(() => {
+  const panel=$("tab-creator");if(!panel)return;
+  const name=$("creatorProfileName"),select=$("creatorProfileList"),notice=$("creatorProfileStatus"),backup=$("creatorBackupCode"),reportStatus=$("creatorReportStatus");
+  const keyPrefix="nexlive.creator.",uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const native=!!(window.Capacitor?.isNativePlatform?.()&&window.Capacitor?.Plugins?.NexCapture);
+  let user=null,authVersion=0,profiles=[],reports=[],lastNative=null,armed=null,owner=null,lastReportId=null;
+  const localKey=kind=>keyPrefix+kind+".v1."+user;
+  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback;}catch{return fallback;}};
+  const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}};
+  const fieldKey=s=>s[0].toLowerCase()+s.slice(1);
+  const controlsLocked=()=>["live","record"].some(kind=>nexCreatorFields.some(field=>$(kind+field)?.disabled))||!!lastNative?.busy;
+  const getSettings=kind=>nexCreatorSettings(Object.fromEntries(nexCreatorFields.map(field=>[fieldKey(field),$(kind+field).value])));
+  const textSettings=s=>s.quality+"p · "+s.fps+" FPS · "+s.bitrate.toLocaleString("pt-BR")+" kbps · "+(s.orientation==="portrait"?"vertical":"horizontal");
+  const make=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+  function profileControls(){
+    const selected=select.value!==""&&profiles[Number(select.value)];
+    $("creatorSaveProfile").disabled=!user||controlsLocked();select.disabled=!user||!profiles.length;
+    $("creatorApplyProfile").disabled=!user||!selected||controlsLocked();$("creatorDeleteProfile").disabled=!user||!selected;
+    $("creatorExportProfiles").disabled=!user||!profiles.length;$("creatorImportProfiles").disabled=!user;
+    $("creatorProfileDetails").textContent=selected?"Live: "+textSettings(selected.live)+" | Gravação: "+textSettings(selected.record):"Escolha um perfil salvo.";
+    document.querySelectorAll("[data-creator-template]").forEach(b=>b.disabled=controlsLocked());
+    $("creatorClearReports").disabled=!user||!reports.length;
+  }
+  function renderProfiles(index=-1){
+    select.replaceChildren();
+    if(!profiles.length){const o=make("option","","Nenhum perfil salvo");o.value="";select.append(o);}
+    else profiles.forEach((p,i)=>{const o=make("option","",p.name);o.value=String(i);select.append(o);});
+    if(profiles.length)select.value=String(index>=0&&index<profiles.length?index:0);
+    profileControls();
+  }
+  function commitProfiles(next,index){
+    if(!user||!write(localKey("profiles"),next)){notice.textContent="Não foi possível salvar. Verifique o espaço do aparelho.";return false;}
+    profiles=next;renderProfiles(index);return true;
+  }
+  function reportRows(){
+    const list=$("creatorReportList");list.replaceChildren();
+    const thermal=["Normal","Leve","Moderado","Elevado","Crítico","Emergência","Desligamento"];
+    for(const r of reports){
+      const row=make("article","creator-report"),title=make("h4","",new Date(r.date).toLocaleString("pt-BR")+" · "+(r.outcome==="error"?"Encerrada com erro":"Encerrada"));
+      const minutes=Math.floor(r.duration/60000),seconds=Math.floor(r.duration/1000)%60;
+      row.append(title,make("p","", "Duração da sessão: "+minutes+" min "+seconds+" s · "+r.samples+" amostras conectadas"),
+        make("p","", "FPS médio codificado: "+(r.fps===null?"—":r.fps)+(r.requestedFps?" / alvo "+r.requestedFps:"")),
+        make("p","", "Bitrate médio enviado: "+(r.bitrate===null?"—":r.bitrate.toLocaleString("pt-BR")+" kbps (total dos destinos)")),
+        make("p","", "Máximo de quadros descartados observado: "+(r.dropped===null?"—":r.dropped)+" · Pico térmico: "+(thermal[r.thermal]||"—")));
+      list.append(row);
+    }
+    profileControls();
+  }
+  function reset(id){
+    const next=typeof id==="string"&&uuid.test(id)?id:null;if(next===user)return;
+    authVersion++;user=next;armed=null;name.value="";backup.value="";
+    const p=user?read(localKey("profiles"),[]):[],r=user?read(localKey("reports"),[]):[];
+    profiles=Array.isArray(p)?p.slice(0,12).map(nexCreatorProfile).filter(Boolean):[];
+    reports=Array.isArray(r)?r.slice(0,20).filter(x=>x&&uuid.test(x.id||"")&&Number.isFinite(x.date)&&x.date>0&&x.date<8640000000000000&&Number.isFinite(x.duration)&&x.duration>=0&&Number.isFinite(x.samples)&&x.samples>=0).map(x=>({...x,fps:Number.isFinite(x.fps)?x.fps:null,bitrate:Number.isFinite(x.bitrate)?x.bitrate:null,requestedFps:Number.isFinite(x.requestedFps)?x.requestedFps:null,dropped:Number.isFinite(x.dropped)?x.dropped:null,thermal:Number.isInteger(x.thermal)?x.thermal:null})):[];
+    notice.textContent=user?"Perfis salvos apenas nesta conta e aparelho.":"Entre para salvar seus perfis neste aparelho.";
+    reportStatus.textContent=!user?"Entre na conta para consultar relatórios.":!native?"Relatórios nativos disponíveis no APK Android.":reports.length?"Últimas "+reports.length+" lives registradas neste aparelho.":"Nenhuma live registrada neste aparelho.";
+    renderProfiles();reportRows();
+  }
+  $("creatorSaveProfile").addEventListener("click",()=>{
+    if(!user||controlsLocked())return;
+    const profile=nexCreatorProfile({name:name.value,live:getSettings("live"),record:getSettings("record")});
+    if(!profile){notice.textContent="Informe um nome e confira as configurações de qualidade e bitrate.";return;}
+    const i=profiles.findIndex(p=>p.name.toLowerCase()===profile.name.toLowerCase()),next=profiles.slice();
+    if(i>=0){if(!window.confirm("Substituir o perfil "+profiles[i].name+"?"))return;next[i]=profile;}else if(next.length>=12){notice.textContent="Limite de 12 perfis. Exclua um antes de salvar outro.";return;}else next.push(profile);
+    if(commitProfiles(next,i>=0?i:next.length-1))notice.textContent="Perfil "+profile.name+" salvo.";
+  });
+  select.addEventListener("change",profileControls);
+  $("creatorApplyProfile").addEventListener("click",()=>{
+    if(!user||controlsLocked()||select.value==="")return;const p=profiles[Number(select.value)];if(!p)return;
+    for(const kind of ["live","record"])for(const field of nexCreatorFields)$(kind+field).value=String(p[kind][fieldKey(field)]);
+    for(const kind of ["live","record"])for(const field of nexCreatorFields)$(kind+field).dispatchEvent(new Event("change"));
+    notice.textContent="Perfil aplicado. Destino, chave e permissões continuam separados.";
+  });
+  $("creatorDeleteProfile").addEventListener("click",()=>{
+    const idx=Number(select.value);if(!user||select.value===""||!profiles[idx]||!window.confirm("Excluir este perfil salvo?"))return;
+    if(commitProfiles(profiles.filter((_,i)=>i!==idx),Math.max(0,idx-1)))notice.textContent="Perfil excluído.";
+  });
+  $("creatorExportProfiles").addEventListener("click",()=>{
+    if(!user||!profiles.length)return;backup.value=JSON.stringify({format:"nexlive-profile-backup",version:1,profiles},null,2);
+    backup.focus();backup.select();notice.textContent="Backup pronto. Copie o código selecionado; nenhuma chave está incluída.";
+  });
+  $("creatorImportProfiles").addEventListener("click",()=>{
+    if(!user)return;try{
+      if(backup.value.length>32000)throw Error();
+      const incoming=JSON.parse(backup.value);
+      if(incoming?.format!=="nexlive-profile-backup"||incoming.version!==1||!Array.isArray(incoming.profiles)||incoming.profiles.length>12)throw Error();
+      const decoded=incoming.profiles.map(nexCreatorProfile);if(decoded.some(p=>!p))throw Error();
+      const next=profiles.slice(),seen=new Set(next.map(p=>p.name.toLowerCase()));
+      for(const p of decoded){const k=p.name.toLowerCase();if(!seen.has(k)){next.push(p);seen.add(k);}}
+      if(next.length>12){notice.textContent="Importação ultrapassa 12 perfis. Exclua alguns antes de importar.";return;}
+      const count=next.length-profiles.length;
+      if(commitProfiles(next,next.length-1))notice.textContent=count+" perfil(is) importado(s). Os nomes existentes foram preservados.";
+    }catch{notice.textContent="Código de backup inválido. Nenhum perfil foi alterado.";}
+  });
+  document.querySelectorAll("[data-creator-template]").forEach(b=>b.addEventListener("click",()=>{
+    if(controlsLocked()){$("creatorSceneStatus").textContent="Finalize a captura antes de adicionar modelos.";return;}
+    if(!nexSceneEditor.addCreatorTemplate(b.dataset.creatorTemplate)){$("creatorSceneStatus").textContent="Limite de oito cenas. Exclua uma cena que não usa antes de adicionar.";return;}
+    $("creatorSceneStatus").textContent="Modelo adicionado ao editor. Ajuste e aplique quando quiser.";
+    nexAreas.activate("tab-scenes",{scroll:true});
+  }));
+  $("creatorCheckLive").addEventListener("click",()=>{
+    const rows=$("creatorChecklist"),youtube=$("liveDestination").value==="youtubeTest",live=getSettings("live");
+    rows.replaceChildren();
+    function row(ok,title,detail){const node=make("div","creator-check-row");node.append(make("span",ok?"ok":"warn",ok?"✓":"!"),make("span","",title+" — "+detail));rows.append(node);}
+    row(native,"Ambiente",native?"APK Android detectado; permissões ainda serão pedidas.":"Abra o APK para transmitir.");
+    let endpointOk=false;try{nexLiveEndpoint($("server").value,$("streamKey").value,youtube);endpointOk=true;}catch{}
+    row(endpointOk,"Destino",endpointOk?"Formato válido, sem verificar a autenticação do servidor.":"Confira endereço e chave privada em Lives.");
+    row(!!live,"Qualidade",live?textSettings(live):"Confira FPS, resolução e bitrate.");
+    const destinations=youtube?1:Math.min(3,1+(window.nexExtraEndpoints?.().length||0));
+    const expected=live?nexCreatorUpload(live.bitrate,destinations):null,measured=Number($("creatorUploadMbps").value);
+    row(expected!==null&&measured>=expected,"Upload",expected===null?"Bitrate inválido.":"Sugestão: "+expected.toLocaleString("pt-BR")+" Mbps para "+destinations+" destino(s) com margem. "+(measured>0?(measured>=expected?"Valor informado suficiente para a estimativa.":"Valor informado abaixo da estimativa."):"Informe seu upload medido para comparar."));
+    if(youtube)row($("youtubePrivate").checked,"Privacidade do teste",$("youtubePrivate").checked?"Confirmação marcada pelo usuário.":"Confirme a live privada no Studio antes de iniciar.");
+    else{const valid=!$("lanEnabled").checked||(!$("liveFacecam").checked&&!!$("lanHostCode").value);row(valid,"Facecam/NEXLINK",valid?"Configuração sem conflito aparente; teste a câmera antes.":"Escolha uma câmera e gere o código NEXLINK.");}
+    row(false,"Áudio","Confira o som do jogo e do microfone com uma gravação curta, antes de iniciar.");
+    if(controlsLocked())row(false,"Sessão atual","Finalize a captura ativa antes de alterar configurações.");
+  });
+  // Capture ownership before the native start; never attach a previous account's session to a new one.
+  const ownerKey=keyPrefix+"activeReport.v1";
+  window.addEventListener("nexlive-live-start-requested",()=>{if(user){armed={user,at:Date.now()};write(ownerKey,{pending:armed});}});
+  owner=read(ownerKey,null);
+  function nativeReport(s){
+    lastNative=s;
+    const id=s?.reportSessionId;
+    if(!id||!uuid.test(id)){if(!panel.hidden)profileControls();return;}
+    if(owner?.id!==id){
+      const candidate=armed||owner?.pending;
+      if(candidate&&uuid.test(candidate.user||"")&&Number.isFinite(s.reportStartedAt)&&s.reportStartedAt>=candidate.at&&s.reportStartedAt<=candidate.at+120000){
+        owner={id,user:candidate.user};write(ownerKey,owner);armed=null;
+      }
+    }
+    if(!panel.hidden)profileControls();
+    if(!user||owner?.id!==id||owner.user!==user)return;
+    if(s.busy){if(!panel.hidden)reportStatus.textContent=s.reportSamples+" amostra(s) conectada(s) acumulada(s). Relatório disponível ao finalizar.";return;}
+    const r=nexCreatorReport(s);if(!r||reports.some(x=>x.id===id)||lastReportId===id)return;
+    const next=[r,...reports].slice(0,20);
+    if(write(localKey("reports"),next)){reports=next;lastReportId=id;reportRows();reportStatus.textContent="Relatório da última sessão salvo neste aparelho.";}
+    else if(!panel.hidden)reportStatus.textContent="Sem espaço para salvar o relatório.";
+  }
+  $("creatorClearReports").addEventListener("click",()=>{if(!user||!window.confirm("Limpar apenas os relatórios locais desta conta?"))return;if(write(localKey("reports"),[])){reports=[];if(owner?.user===user&&owner?.id){lastReportId=owner.id;owner={};write(ownerKey,owner);}reportRows();reportStatus.textContent="Relatórios locais removidos.";}}); 
+  // No new poller: subscribe to the shared native status bridge.
+  if(native)nexNativeStatus.subscribe(nativeReport);
+  const observer=new MutationObserver(()=>{if(!panel.hidden){profileControls();reportRows();if(lastNative)nativeReport(lastNative);}});observer.observe(panel,{attributes:true,attributeFilter:["hidden"]});
+  window.addEventListener("nexlive-auth-user",ev=>reset(ev.detail));
+  $("authLogout")?.addEventListener("click",()=>reset(null));
+  profileControls();
+  const initial=authVersion;window.NEXLIVE_AUTH?.getIdentity?.().then(i=>{if(initial===authVersion){reset(i?.userId||null);if(lastNative)nativeReport(lastNative);}}).catch(()=>{});
 })();

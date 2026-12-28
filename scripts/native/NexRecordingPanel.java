@@ -13,6 +13,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.Display;
+import android.view.ContextThemeWrapper;
+import android.hardware.display.DisplayManager;
+import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -29,6 +33,8 @@ final class NexRecordingPanel {
   private static final int PURPLE=0xff7540db, SURFACE=0xff171629, WHITE=0xfff7f7ff;
   private final NexCaptureService service;
   private final WindowManager windows;
+  private final Context uiContext;
+  private String lastError="";
   private final Handler main=new Handler(Looper.getMainLooper());
   private LinearLayout root, toolbar, extras;
   private WindowManager.LayoutParams params;
@@ -37,29 +43,40 @@ final class NexRecordingPanel {
   private Button pause, mic, camera, bongo, game, performance;
   private FrameLayout drawing;
   private boolean expanded=false, locked=false, closed=false, shown=false;
-  NexRecordingPanel(NexCaptureService service) {
-    this.service=service;windows=(WindowManager)service.getSystemService(Context.WINDOW_SERVICE);
+  NexRecordingPanel(NexCaptureService service) { this(service,service); }
+  NexRecordingPanel(Context context) { this(null,context); }
+  private NexRecordingPanel(NexCaptureService service,Context context) {
+    this.service=service;
+    Context displayContext=context.getApplicationContext();
+    if(Build.VERSION.SDK_INT>=30){
+      Display display=context.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+      if(display==null)throw new IllegalStateException("Display indisponível");
+      displayContext=displayContext.createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,null);
+    }
+    windows=(WindowManager)displayContext.getSystemService(Context.WINDOW_SERVICE);
+    uiContext=new ContextThemeWrapper(displayContext,android.R.style.Theme_Material_NoActionBar);
   }
-  private int dp(float size){return (int)(size*service.getResources().getDisplayMetrics().density+.5f);}
-  private int screenW(){return service.getResources().getDisplayMetrics().widthPixels;}
-  private int screenH(){return service.getResources().getDisplayMetrics().heightPixels;}
+  private int dp(float size){return (int)(size*uiContext.getResources().getDisplayMetrics().density+.5f);}
+  private int screenW(){return Build.VERSION.SDK_INT>=30?windows.getCurrentWindowMetrics().getBounds().width():uiContext.getResources().getDisplayMetrics().widthPixels;}
+  private int screenH(){return Build.VERSION.SDK_INT>=30?windows.getCurrentWindowMetrics().getBounds().height():uiContext.getResources().getDisplayMetrics().heightPixels;}
+  String error(){return lastError;}
   private GradientDrawable bg(int color,int stroke,int radius){
     GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));shape.setStroke(dp(1),stroke);return shape;
   }
-  private TextView text(String content,int sp){TextView t=new TextView(service);t.setText(content);t.setTextColor(WHITE);t.setTextSize(sp);t.setGravity(Gravity.CENTER);return t;}
+  private TextView text(String content,int sp){TextView t=new TextView(uiContext);t.setText(content);t.setTextColor(WHITE);t.setTextSize(sp);t.setGravity(Gravity.CENTER);return t;}
   private Button button(String content,int color,Runnable action){
-    Button b=new Button(service);b.setText(content);b.setTextColor(WHITE);b.setTextSize(11);b.setAllCaps(false);b.setPadding(dp(4),dp(5),dp(4),dp(5));b.setMinWidth(dp(0));b.setMinimumWidth(0);b.setMinHeight(dp(42));b.setMinimumHeight(dp(42));
+    Button b=new Button(uiContext);b.setText(content);b.setTextColor(WHITE);b.setTextSize(11);b.setAllCaps(false);b.setPadding(dp(4),dp(5),dp(4),dp(5));b.setMinWidth(dp(0));b.setMinimumWidth(0);b.setMinHeight(dp(42));b.setMinimumHeight(dp(42));
     b.setBackground(bg(color,0xff554476,10));b.setOnClickListener(v->{try{action.run();}catch(Exception e){toast("Não foi possível executar esta opção.");}});return b;
   }
-  private LinearLayout row(){LinearLayout r=new LinearLayout(service);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
+  private LinearLayout row(){LinearLayout r=new LinearLayout(uiContext);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
   private void cell(LinearLayout row,View child,float weight){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(44),weight);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(child,p);}
   private WindowManager.LayoutParams windowParams(int width,int height){
     WindowManager.LayoutParams p=new WindowManager.LayoutParams(width,height,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
     p.gravity=Gravity.TOP|Gravity.LEFT;return p;
   }
-  private void toast(String info){Toast.makeText(service,info,Toast.LENGTH_SHORT).show();}
+  private void toast(String info){Toast.makeText(uiContext,info,Toast.LENGTH_SHORT).show();}
   private void build(){
-    root=new LinearLayout(service);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(7),dp(6),dp(7),dp(6));root.setBackground(bg(0xf5161426,0xff9866ef,16));
+    root=new LinearLayout(uiContext);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(7),dp(6),dp(7),dp(6));root.setBackground(bg(0xf5161426,0xff9866ef,16));
     toolbar=row();root.addView(toolbar);
     TextView grip=text("⠿",19);grip.setContentDescription("Arrastar painel");cell(toolbar,grip,.45f);grip.setOnTouchListener(new View.OnTouchListener(){
       float startX,startY;int originalX,originalY;
@@ -74,7 +91,7 @@ final class NexRecordingPanel {
     pause=button("Pausar",PURPLE,()->{service.panelPause();refresh();});cell(toolbar,pause,1.05f);
     cell(toolbar,button("Finalizar",0xffc63252,()->service.panelStop()),1.1f);
     cell(toolbar,button("⋯",SURFACE,()->{expanded=!expanded;updateSize();}),.5f);
-    extras=new LinearLayout(service);extras.setOrientation(LinearLayout.VERTICAL);root.addView(extras);
+    extras=new LinearLayout(uiContext);extras.setOrientation(LinearLayout.VERTICAL);root.addView(extras);
     boolean wide=screenW()>screenH();
     LinearLayout r=row();extras.addView(r);
     mic=button("Mic",SURFACE,()->{service.panelMuteMic();refresh();});cell(r,mic,1);
@@ -90,11 +107,11 @@ final class NexRecordingPanel {
     cell(r,performance,1.3f);
     final Button[] lock=new Button[1];lock[0]=button(locked?"Desbloquear":"Bloquear",SURFACE,()->{locked=!locked;lock[0].setText(locked?"Desbloquear":"Bloquear");});cell(r,lock[0],1.2f);
     if(!wide){r=row();extras.addView(r);}
-    cell(r,button("Ocultar",SURFACE,()->{hide();toast("Reabra o painel pela notificação do NEXLIVE.");}),1);
+    cell(r,button("Ocultar",SURFACE,()->{service.panelHiddenByUser();hide();toast("Reabra o painel pela notificação do NEXLIVE.");}),1);
     cell(r,button("Configurações",SURFACE,()->{toast("Qualidade, FPS e bitrate são configurados antes da próxima gravação.");service.panelOpenApp();}),1.5f);
     r=row();extras.addView(r);
     TextView gameLabel=text("Volume jogo",11);cell(r,gameLabel,1.15f);
-    volume=new SeekBar(service);volume.setMax(100);volume.setProgress(service.panelGame());volume.setContentDescription("Volume do áudio interno");volume.setEnabled(service.panelHasGame());
+    volume=new SeekBar(uiContext);volume.setMax(100);volume.setProgress(service.panelGame());volume.setContentDescription("Volume do áudio interno");volume.setEnabled(service.panelHasGame());
     volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
       public void onProgressChanged(SeekBar bar,int value,boolean fromUser){if(fromUser)service.panelSetGame(value);}
       public void onStartTrackingTouch(SeekBar bar){}
@@ -103,16 +120,34 @@ final class NexRecordingPanel {
     settings=text(service.panelQuality(),11);extras.addView(settings);
     extras.setVisibility(expanded?View.VISIBLE:View.GONE);
   }
-  void show(){
-    if(closed||shown||!Settings.canDrawOverlays(service)||windows==null)return;
-    try {
-      if(root==null)build();
-      if(params==null){params=windowParams(width(),WindowManager.LayoutParams.WRAP_CONTENT);params.x=dp(12);params.y=dp(30);}
-      params.width=width();
-      windows.addView(root,params);shown=true;root.post(this::clamp);refresh();main.removeCallbacks(tick);main.postDelayed(tick,1000);
-    }catch(Exception e){shown=false;toast("Não foi possível abrir o painel. Use a notificação.");}
+  private void buildPreview(){
+    root=new LinearLayout(uiContext);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(8),dp(6),dp(8),dp(6));root.setBackground(bg(0xf5161426,0xff9866ef,16));
+    LinearLayout r=row();root.addView(r);
+    TextView title=text("NEXLIVE · Teste do painel",13);cell(r,title,2);
+    cell(r,button("Fechar",PURPLE,this::close),1);
+    TextView hint=text("Janela de teste · sem gravação",11);root.addView(hint);
   }
-  private int width(){return Math.max(dp(220),Math.min(screenW()-dp(12),dp(expanded?(screenW()>screenH()?720:560):420)));}
+  boolean show(){
+    if(closed){lastError="Painel encerrado";return false;}
+    if(shown)return true;
+    if(!Settings.canDrawOverlays(uiContext)){lastError="Sobreposição não autorizada";return false;}
+    if(windows==null){lastError="Gerenciador de janelas indisponível";return false;}
+    try{
+      if(root==null){if(service==null)buildPreview();else build();}
+      if(params==null){params=windowParams(width(),WindowManager.LayoutParams.WRAP_CONTENT);params.x=dp(8);params.y=dp(56);}
+      params.width=width();
+      windows.addView(root,params);shown=true;lastError="";root.post(this::clamp);
+      if(service==null){main.postDelayed(this::close,15000);}
+      else{refresh();main.removeCallbacks(tick);main.postDelayed(tick,1000);}
+      return true;
+    }catch(Exception e){
+      lastError="Android não abriu a janela ("+e.getClass().getSimpleName()+")";
+      Log.w("NexRecordingPanel",lastError,e);
+      if(root!=null)try{windows.removeViewImmediate(root);}catch(Exception ignored){}
+      root=null;shown=false;return false;
+    }
+  }
+  private int width(){return Math.max(1,Math.min(screenW()-dp(12),dp(expanded?(screenW()>screenH()?720:560):420)));}
   private void updateSize(){
     if(root==null)return;extras.setVisibility(expanded?View.VISIBLE:View.GONE);
     if(shown){params.width=width();try{windows.updateViewLayout(root,params);root.post(this::clamp);}catch(Exception ignored){}}
@@ -121,14 +156,14 @@ final class NexRecordingPanel {
     if(!shown)return;params.x=Math.max(0,Math.min(params.x,screenW()-params.width));params.y=Math.max(0,Math.min(params.y,screenH()-Math.max(dp(56),root.getHeight())));
     try{windows.updateViewLayout(root,params);}catch(Exception ignored){}
   }
-  void configurationChanged(){closeDrawing();boolean was=shown;if(was)hide();root=null;if(was)show();}
+  void configurationChanged(){closeDrawing();boolean was=shown;if(was)hide();root=null;params=null;if(was)show();}
   boolean visible(){return shown;}
   void hide(){
-    closeDrawing();main.removeCallbacks(tick);if(shown)try{windows.removeView(root);}catch(Exception ignored){}shown=false;service.panelNotificationChanged();
+    closeDrawing();main.removeCallbacks(tick);if(shown)try{windows.removeView(root);}catch(Exception ignored){}shown=false;if(service!=null)service.panelNotificationChanged();
   }
   void close(){closed=true;hide();main.removeCallbacksAndMessages(null);root=null;}
   void refresh(){
-    if(root==null||closed)return;long sec=service.panelElapsed()/1000;
+    if(root==null||closed||service==null)return;long sec=service.panelElapsed()/1000;
     clock.setText(String.format(Locale.US,"%s %02d:%02d",service.panelPaused()?"PAUSA":"REC",sec/60,sec%60));
     pause.setText(service.panelPaused()?"Retomar":"Pausar");pause.setEnabled(service.panelCanPause());
     mic.setText(service.panelMic()==0?"Mic OFF":"Mic ON");mic.setEnabled(service.panelHasMic());
@@ -142,8 +177,8 @@ final class NexRecordingPanel {
     if(closed||drawing!=null)return;
     try{
       // This mode intentionally receives touches instead of the game, until the user exits it.
-      drawing=new FrameLayout(service);
-      Ink ink=new Ink(service);drawing.addView(ink,new FrameLayout.LayoutParams(-1,-1));
+      drawing=new FrameLayout(uiContext);
+      Ink ink=new Ink(uiContext);drawing.addView(ink,new FrameLayout.LayoutParams(-1,-1));
       LinearLayout actions=row();actions.setBackgroundColor(0xe6171629);
       cell(actions,button("Limpar",SURFACE,ink::clear),1);
       cell(actions,button("Fechar desenho",PURPLE,this::closeDrawing),1);

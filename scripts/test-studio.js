@@ -27,6 +27,7 @@ const server=http.createServer((req,res)=>{
        getCaptureStatus:async()=>{window.mockCalls++;return {...state}},
        requestPermissions:async()=>({microphone:"granted",notifications:"granted"}),
        requestCapturePermission:async()=>({granted:true}),
+       getOverlayPermission:async()=>({granted:true}),testRecordingPanel:async()=>({visible:true}),
        startCapture:async s=>{window.mockSettings=s;Object.assign(state,{busy:true,state:"recording",recordState:"recording",width:1280,height:720,fps:30,elapsedMs:0});return {...state}},
        pauseCapture:async({paused})=>{state.recordState=paused?"paused":"resumed";return {...state}},
        setMixer:async s=>{Object.assign(state,s);return {...state}},

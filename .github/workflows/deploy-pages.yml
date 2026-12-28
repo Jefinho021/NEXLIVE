@@ -23,7 +23,7 @@ jobs:
       - name: Preparar arquivos públicos
         run: |
           mkdir -p dist/assets
-          cp index.html app.js style.css nex-pet.js manifest.webmanifest sw.js dist/
+          cp index.html app.js auth.js auth-config.js style.css nex-pet.js manifest.webmanifest sw.js dist/
           cp assets/nexlive-icon.svg dist/assets/
       - name: Enviar artefato
         uses: actions/upload-pages-artifact@v3

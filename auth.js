@@ -89,6 +89,11 @@
     if (event === "SIGNED_OUT") { gate.hidden = false; const logout = $("authLogout"); if (logout) logout.hidden = true; switchMode("login"); }
   });
   window.NEXLIVE_AUTH = {
+    getAccessToken: async () => {
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      return data?.session?.access_token || null;
+    },
     signOut: async () => { const {error} = await client.auth.signOut(); if (error) setMessage(friendlyError(error), true); }
   };
 })();

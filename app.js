@@ -80,7 +80,7 @@ function nexPixSplit(value) {
 const nexPixMoney=cents=>Number.isSafeInteger(cents)?(cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):"—";
 // Visual scene editor: independent portrait/landscape layouts, percent-based geometry.
 const nexSceneEditor = (() => {
-  const $ = id=>document.getElementById(id), keys=["game","image","text","camera","bongo"], storeKey="nexlive.scenes.v1";
+  const $ = id=>document.getElementById(id), keys=["game","color","image","text","camera","bongo"], storeKey="nexlive.scenes.v1";
   const canvas=$("sceneCanvas"), list=$("sceneSelect"), picker=$("editorSource");
   const box=(x,y,w,h,visible=true)=>({x,y,w,h,visible});
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(Number(v))?Number(v):a));
@@ -88,7 +88,7 @@ const nexSceneEditor = (() => {
   const defaults=(type,orientation)=>{
     const portrait=orientation==="portrait", idle=type==="Starting Soon"||type==="BRB", chatting=type==="Just Chatting";
     const cameraW=portrait?36:28,cameraH=portrait?15:37;
-    return {game:box(0,0,100,100,!idle),image:box(3,17,25,22),text:idle?box(8,38,84,24):box(3,86,62,11),camera:box(97-cameraW,97-cameraH,cameraW,cameraH,!idle),bongo:portrait?box(76,3,21,10):box(84,3,13,20),background:idle?"#24173f":"#101020",brightness:0,contrast:100,saturation:100,mirror:false};
+    return {game:box(0,0,100,100,!idle),color:box(0,83,100,17,false),colorFill:"#231a53",image:box(3,17,25,22),text:idle?box(8,38,84,24):box(3,86,62,11),camera:box(97-cameraW,97-cameraH,cameraW,cameraH,!idle),bongo:portrait?box(76,3,21,10):box(84,3,13,20),background:idle?"#24173f":"#101020",brightness:0,contrast:100,saturation:100,mirror:false};
   };
   function make(id,name,type,text=""){return {id,name,type,text,image:"",layouts:{landscape:defaults(type,"landscape"),portrait:defaults(type,"portrait")}};}
   const built=[make("gameplay","Gameplay","Gameplay"),make("starting","Começando","Starting Soon","A live vai começar"),make("chatting","Conversando","Just Chatting","Conversando"),make("brb","Já volto","BRB","Já volto")];
@@ -102,7 +102,7 @@ const nexSceneEditor = (() => {
         const type=["Gameplay","Starting Soon","Just Chatting","BRB"].includes(item.type)?item.type:"Gameplay";
         const s=make(item.id,String(item.name||"Cena").slice(0,36),type,String(item.text||"").slice(0,70));seen.add(s.id);
         if(typeof item.image==="string"&&item.image.length<=199000&&/^[a-zA-Z0-9+/=]*$/.test(item.image))s.image=item.image;
-        for(const o of ["landscape","portrait"]){const incoming=item.layouts?.[o];if(incoming){for(const k of keys)s.layouts[o][k]=safeBox(incoming[k],s.layouts[o][k]);if(/^#[0-9a-f]{6}$/i.test(incoming.background))s.layouts[o].background=incoming.background;s.layouts[o].brightness=clamp(incoming.brightness??0,-40,40);s.layouts[o].contrast=clamp(incoming.contrast??100,50,150);s.layouts[o].saturation=clamp(incoming.saturation??100,0,200);s.layouts[o].mirror=incoming.mirror===true;}}
+        for(const o of ["landscape","portrait"]){const incoming=item.layouts?.[o];if(incoming){for(const k of keys)s.layouts[o][k]=safeBox(incoming[k],s.layouts[o][k]);if(/^#[0-9a-f]{6}$/i.test(incoming.colorFill))s.layouts[o].colorFill=incoming.colorFill;if(/^#[0-9a-f]{6}$/i.test(incoming.background))s.layouts[o].background=incoming.background;s.layouts[o].brightness=clamp(incoming.brightness??0,-40,40);s.layouts[o].contrast=clamp(incoming.contrast??100,50,150);s.layouts[o].saturation=clamp(incoming.saturation??100,0,200);s.layouts[o].mirror=incoming.mirror===true;}}
         valid.push(s);
       }
       if(valid.length){scenes=valid;activeId=valid.some(s=>s.id===data.activeId)?data.activeId:valid[0].id;}
@@ -137,16 +137,16 @@ const nexSceneEditor = (() => {
     node.addEventListener("pointerup",release);node.addEventListener("pointercancel",release);node.addEventListener("lostpointercapture",release);node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(key);}});
   }
   function place(){
-    const l=layout();sourceNodes.game.node.style.filter="brightness("+(1+l.brightness/100)+") contrast("+l.contrast/100+") saturate("+l.saturation/100+")";sourceNodes.game.body.style.transform=l.mirror?"scaleX(-1)":"";canvas.classList.toggle("portrait",orientation()==="portrait");canvas.style.background=l.background;$("editorOrientation").textContent=orientation()==="portrait"?"9:16":"16:9";
+    const l=layout();sourceNodes.game.node.style.filter="brightness("+(1+l.brightness/100)+") contrast("+l.contrast/100+") saturate("+l.saturation/100+")";sourceNodes.game.body.style.transform=l.mirror?"scaleX(-1)":"";canvas.classList.toggle("portrait",orientation()==="portrait");canvas.style.background=l.background;sourceNodes.color.node.style.background=l.colorFill;$("editorOrientation").textContent=orientation()==="portrait"?"9:16":"16:9";
     for(const key of keys){const b=l[key],node=sourceNodes[key].node;node.hidden=!b.visible;node.classList.toggle("selected",key===selected);node.style.left=b.x+"%";node.style.top=b.y+"%";node.style.width=b.w+"%";node.style.height=b.h+"%";}
   }
   function content(){
-    const s=current();sourceNodes.game.body.textContent="▣ Tela / jogo";sourceNodes.camera.body.textContent=$("liveFacecam").checked||$("lanEnabled").checked?"Câmera / NEXLINK":"Câmera (desativada)";
+    const s=current();sourceNodes.game.body.textContent="▣ Tela / jogo";sourceNodes.color.body.textContent="";sourceNodes.camera.body.textContent=$("liveFacecam").checked||$("lanEnabled").checked?"Câmera / NEXLINK":"Câmera (desativada)";
     sourceNodes.text.body.textContent=s.text||"Texto (vazio)";sourceNodes.image.body.replaceChildren();
     if(s.image){const img=document.createElement("img");img.alt="Imagem da cena";img.src="data:image/"+(s.image.startsWith("UklGR")?"webp":"png")+";base64,"+s.image;sourceNodes.image.body.append(img);}else sourceNodes.image.body.textContent="Imagem (vazia)";
     const b=sourceNodes.bongo.body;b.replaceChildren();const art=document.querySelector("#nexPetSprite .nex-bongo-art");if(art&&$("nexBongoLive").checked){b.append(art.cloneNode(true));}else b.textContent="NEX Bongo (desativado)";
   }
-  function inspector(){const b=layout()[selected];picker.value=selected;$("sourceVisible").checked=b.visible;for(const [id,k] of [["sourceX","x"],["sourceY","y"],["sourceW","w"],["sourceH","h"]])$(id).value=Math.round(b[k]);$("sceneBackground").value=layout().background;$("gameFilters").hidden=selected!=="game";$("sceneBrightness").value=layout().brightness;$("sceneContrast").value=layout().contrast;$("sceneSaturation").value=layout().saturation;$("sceneMirror").checked=layout().mirror;}
+  function inspector(){const b=layout()[selected];picker.value=selected;$("sourceVisible").checked=b.visible;for(const [id,k] of [["sourceX","x"],["sourceY","y"],["sourceW","w"],["sourceH","h"]])$(id).value=Math.round(b[k]);$("sceneBackground").value=layout().background;$("gameFilters").hidden=selected!=="game";$("sourceColorField").hidden=selected!=="color";$("sourceColor").value=layout().colorFill;$("sceneBrightness").value=layout().brightness;$("sceneContrast").value=layout().contrast;$("sceneSaturation").value=layout().saturation;$("sceneMirror").checked=layout().mirror;}
   function select(key){if(!keys.includes(key))return;selected=key;place();inspector();}
   function updateList(){list.replaceChildren();for(const s of scenes){const o=document.createElement("option");o.value=s.id;o.textContent=s.name;list.append(o);}list.value=activeId;$("sceneAdd").disabled=scenes.length>=8;$("sceneDuplicate").disabled=scenes.length>=8;$("sceneDelete").disabled=scenes.length<=1;}
   function show(){drag=null;updateList();$("sceneDisplayName").value=current().name;$("overlayText").value=current().text;$("overlayFile").value="";place();content();inspector();}
@@ -159,13 +159,23 @@ const nexSceneEditor = (() => {
   $("sceneDisplayName").addEventListener("change",()=>{current().name=$("sceneDisplayName").value.trim().slice(0,36)||"Cena";show();save();});
   $("overlayText").addEventListener("input",()=>{current().text=$("overlayText").value.slice(0,70);content();save();});
   picker.addEventListener("change",()=>select(picker.value));
+  for(const button of document.querySelectorAll("[data-scene-source]"))button.addEventListener("click",()=>{
+    const source=button.dataset.sceneSource;if(!keys.includes(source))return;
+    layout()[source].visible=true;select(source);save();
+    $("sourceCatalog").open=false;
+    $("sceneStatus").textContent="Fonte inserida no layout. Ajuste a posição e toque em Aplicar cena.";
+    if(source==="camera")$("sceneStatus").textContent="Câmera inserida. Ative a facecam ou conecte o NEXLINK antes da live.";
+    if(source==="image")$("overlayFile").focus();
+    if(source==="text")$("overlayText").focus();
+  });
+  $("sourceColor").addEventListener("input",()=>{layout().colorFill=$("sourceColor").value;place();save();});
   $("sourceVisible").addEventListener("change",()=>{layout()[selected].visible=$("sourceVisible").checked;place();save();});
   for(const [id,k] of [["sourceX","x"],["sourceY","y"],["sourceW","w"],["sourceH","h"]])$(id).addEventListener("change",()=>{
     const b={...layout()[selected]};if(k==="x")b.x=clamp($(id).value,0,100-b.w);if(k==="y")b.y=clamp($(id).value,0,100-b.h);if(k==="w")b.w=clamp($(id).value,5,100-b.x);if(k==="h")b.h=clamp($(id).value,5,100-b.y);layout()[selected]=b;place();inspector();save();
   });
   $("sceneBackground").addEventListener("input",()=>{layout().background=$("sceneBackground").value;place();save();});
   for(const [id,k] of [["sceneBrightness","brightness"],["sceneContrast","contrast"],["sceneSaturation","saturation"]])$(id).addEventListener("input",()=>{layout()[k]=Number($(id).value);place();save();});$("sceneMirror").addEventListener("change",()=>{layout().mirror=$("sceneMirror").checked;place();save();});
-  $("sourceReset").addEventListener("click",()=>{const d=defaults(current().type,orientation());layout()[selected]=d[selected];if(selected==="game"){for(const k of ["brightness","contrast","saturation","mirror"])layout()[k]=d[k];}place();inspector();save();});
+  $("sourceReset").addEventListener("click",()=>{const d=defaults(current().type,orientation());layout()[selected]={...d[selected],visible:layout()[selected].visible};if(selected==="game"){for(const k of ["brightness","contrast","saturation","mirror"])layout()[k]=d[k];}place();inspector();save();});
   $("sceneApply").addEventListener("click",()=>{save();changed();});
   $("liveOrientation").addEventListener("change",()=>{place();inspector();});
   function corner(key,value){const b=layout()[key];b.x=value.endsWith("left")?Math.min(3,100-b.w):Math.max(0,97-b.w);b.y=value.startsWith("top")?Math.min(3,100-b.h):Math.max(0,97-b.h);place();inspector();save();}

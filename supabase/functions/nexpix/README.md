@@ -1,0 +1,24 @@
+# NEXPIX — integração Pagnovo Sandbox
+
+Esta integração é **somente de teste**. Rejeita chaves que não começam com `sk_test_`. Não cria saques, não abre subcontas, não transfere valores e não credita dinheiro no app.
+
+## Configurar
+
+1. Ative o Sandbox e Subcontas no painel Pagnovo. Crie e aprove uma subconta com dados de teste.
+2. Gere uma chave de teste com acesso a `viewSubAccount` e `createTransaction` (e permissão para buscar transações, se exigida pela configuração da conta). Não use chave de produção nem permissão de saque.
+3. No Supabase, adicione estes **Secrets** de Edge Functions, diretamente no painel, nunca no GitHub, APK ou chat:
+   - `PAGNOVO_TEST_SECRET`: chave de API de teste.
+   - `PAGNOVO_TEST_SELLERS`: objeto JSON, mapeando o UUID autenticado do usuário NEXLIVE ao UUID da subconta **sandbox** correspondente, por exemplo `{"<uuid-user>":"<uuid-subconta-teste>"}`. Use IDs reais de teste.
+   - `PAGNOVO_TEST_PAYER`: objeto JSON de comprador fictício aceito no Sandbox: `{"name":"Comprador de Teste","email":"teste@example.com","cpf":"<cpf de teste válido>","phone":"<telefone fictício de teste>"}`. Não use CPF ou telefone de uma pessoa real.
+4. Publique a função `nexpix` no projeto Supabase. O JWT é validado no servidor mediante consulta a Supabase Auth, mesmo com a verificação do gateway desabilitada.
+5. Entre no NEXLIVE com a conta vinculada, abra NEXPIX, gere uma cobrança de teste de R$ 10,00. Copie o BR Code ou confira o QR. **Não pague com dinheiro real.** Use o simulador Pagnovo Sandbox e consulte a cobrança e o saldo pelo app.
+6. Teste retorno aprovado, recusado e estornado no painel. O saldo exibido é consultado no Pagnovo, não calculado pelo cliente. Não há integração de webhook nesta fase: a consulta é sob demanda.
+
+## Antes de liberar dinheiro real
+
+- Confirme com Pagnovo se a taxa variável por valor (0% até R$5, 2% acima de R$5) pode ser configurada sem alterar tarifas enquanto existem cobranças simultâneas. As taxas documentadas por vendedor e método têm valor fixo/percentual e tarifa mínima do provedor. Não há garantia da regra por faixa. Não troque taxas por transação.
+- Confirme os custos e modelo de subconta. Cadastro de vendedores, verificação de identidade e consentimento devem seguir o provedor. Na modalidade documentada, saque é limitado ao CPF/CNPJ do titular cadastrado como chave Pix no banco.
+- Implemente checkout público próprio autenticado no servidor e faça validação antifraude, limites, idempotência persistente, webhooks V2 assinados, conciliação por API, reversões e monitoramento. Não reutilize o código de Sandbox como produção.
+- Separe chaves de leitura, cobrança e saque. Saque exige autorização própria, restrição de IP e confirmação das condições do provedor. Não ative saques antes da validação.
+
+Referências oficiais: https://portal.pagnovo.com/docs/sub-accounts e https://portal.pagnovo.com/docs/api-payments-guide .

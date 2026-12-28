@@ -2,3 +2,7 @@ project_id = "aanvpmywpbcobcdixggi"
 
 [functions.nex-ai]
 verify_jwt = true
+
+[functions.nexpix]
+# Verify the access token with Supabase Auth inside every operation.
+verify_jwt = false

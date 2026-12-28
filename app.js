@@ -649,7 +649,7 @@ function nexLocalAnswer(question, context = {}) {
     {pattern:/\b(internet|wifi|wi-fi|conexao|rede|upload|desconectando|ping)\b/, reply: () => "Teste a velocidade de upload e a estabilidade da rede antes da live. Use Wi-Fi estável perto do roteador, evite downloads em paralelo e deixe margem entre seu upload disponível e o bitrate escolhido. Se houver travamentos, reduza resolução e bitrate. O NEXLIVE não mede sua rede automaticamente nesta aba."},
     {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A câmera remota aparece na prévia; ainda não é composta automaticamente na saída RTMP. Não compartilhe o código da sala publicamente."},
     {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. As cenas e fontes existentes são uma prévia; verifique a integração real antes de transmitir."},
-    {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 0% até R$ 5 e 2% acima de R$ 5, antes de eventuais custos do provedor. A carteira atual é demonstrativa: ainda não recebe pagamentos nem permite saques reais. Nunca envie dados bancários ou sua chave Pix neste chat."},
+    {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 0% até R$ 5 e 2% acima de R$ 5, antes de eventuais custos do provedor. O NEXPIX tem uma área Pagnovo Sandbox, separada das simulações locais; pagamentos e saques reais permanecem desativados. Nunca envie dados bancários ou sua chave Pix neste chat."},
     {pattern:/\b(oi|ola|opa|bom dia|boa tarde|boa noite|ajuda)\b/, reply: () => "Olá! Sou o guia local do NEXLIVE. Posso ajudar com FPS, qualidade, gravação, áudio, conexão, RTMP, câmera, cenas e títulos. Conte qual é o seu objetivo ou problema."}
   ];
   const found = answers.find(entry => entry.pattern.test(q));
@@ -781,4 +781,94 @@ function nexLocalAnswer(question, context = {}) {
     }catch{token="";state("ERRO",false);add("Sistema","Falha ao abrir conexão Twitch.");}
   });
   document.getElementById("authLogout")?.addEventListener("click",()=>{close("OFFLINE");log.replaceChildren();el("chatToken").value="";});
+})();
+
+// NEXPIX: isolated Pagnovo Sandbox client. The API key is exclusively server-side.
+(() => {
+  const el = id => document.getElementById(id);
+  const create = el("pagnovoCreate"), check = el("pagnovoCheck"), fresh = el("pagnovoNew"), balance = el("pagnovoBalance");
+  if (!create || !check || !fresh || !balance) return;
+  const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) : "—";
+  let requestId = null, busy = false, generation = 0;
+  const status = el("pagnovoStatus");
+  function setBusy(value) {
+    busy = value; create.disabled = value || !!requestId; check.disabled = value || !requestId;
+    fresh.disabled = value || !requestId; balance.disabled = value; el("pagnovoAmount").disabled = value || !!requestId;
+  }
+  async function call(action, data = {}) {
+    const config = window.NEXLIVE_AUTH_CONFIG || {};
+    const token = await window.NEXLIVE_AUTH?.getAccessToken?.();
+    if (!token) throw new Error("Entre na sua conta NEXLIVE.");
+    if (!config.supabaseUrl || !config.supabaseAnonKey) throw new Error("Servidor ainda não configurado.");
+    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(config.supabaseUrl.replace(/\/+$/, "") + "/functions/v1/nexpix", {
+        method:"POST", signal:controller.signal,
+        headers:{"Authorization":"Bearer "+token,"apikey":config.supabaseAnonKey,"Content-Type":"application/json"},
+        body:JSON.stringify({action,...data})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || (response.status===404?"Função NEXPIX ainda não publicada no Supabase.":"Servidor Pagnovo de teste indisponível."));
+      if (result.environment !== "SANDBOX") throw new Error("Resposta recusada: o ambiente não é de teste.");
+      return result;
+    } finally { clearTimeout(timeout); }
+  }
+  function clearPayment() {
+    el("pagnovoPayment").hidden = true;
+    el("pagnovoCode").value = "";
+    el("pagnovoQR").removeAttribute("src"); el("pagnovoQR").hidden = true;
+  }
+  function render(result) {
+    const t = result.transaction;
+    if (!t || t.requestId !== requestId) throw new Error("Cobrança de teste não corresponde à solicitação.");
+    const labels = {PENDING:"Aguardando confirmação",APPROVED:"Aprovado no Sandbox",REFUSED:"Recusado",CANCELED:"Cancelado",REFUNDED:"Estornado",CHARGEBACK:"Contestação",EXPIRED:"Expirado",BLOCKED:"Bloqueado"};
+    status.textContent = "Teste "+money(t.amount)+" · "+(labels[t.status] || t.status || "Status desconhecido")+". Nenhum dinheiro real movimentado.";
+    if (Number.isSafeInteger(t.costFee)) status.textContent += " Taxa de teste: "+money(t.costFee)+".";
+    clearPayment();
+    if (t.pixCode && t.status === "PENDING") {
+      el("pagnovoPayment").hidden = false; el("pagnovoCode").value = t.pixCode;
+      if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.qrImage || "")) {
+        el("pagnovoQR").src = t.qrImage; el("pagnovoQR").hidden = false;
+      }
+    }
+  }
+  async function refreshBalance() {
+    const gen=generation;
+    el("pagnovoBalanceStatus").textContent="Consultando saldo de teste...";
+    try {
+      const result=await call("balance");
+      if(gen!==generation) return;
+      el("pagnovoAvailable").textContent=money(result.available);el("pagnovoPending").textContent=money(result.pending);
+      el("pagnovoBalanceStatus").textContent="Saldo consultado no Pagnovo Sandbox.";
+    } catch(e) { if(gen===generation) { el("pagnovoAvailable").textContent="—";el("pagnovoPending").textContent="—";el("pagnovoBalanceStatus").textContent=e.message; } }
+  }
+  create.addEventListener("click", async () => {
+    if (busy || requestId) return;
+    const value=el("pagnovoAmount").value.trim();
+    if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(value)) {status.textContent="Informe um valor entre R$ 1 e R$ 100.";return;}
+    const amount=Math.round(Number(value)*100);
+    if(amount<100||amount>10000) {status.textContent="Informe um valor entre R$ 1 e R$ 100.";return;}
+    if(!crypto.randomUUID) {status.textContent="Este aparelho não oferece a geração segura de identificadores.";return;}
+    requestId=crypto.randomUUID(); const gen=generation;setBusy(true);clearPayment();status.textContent="Criando cobrança no Sandbox...";
+    try {const result=await call("create",{requestId,amount});if(gen===generation) render(result);}
+    catch(e){if(gen===generation) status.textContent=e.message+" Consulte o status antes de repetir.";}
+    finally{if(gen===generation)setBusy(false);}
+  });
+  check.addEventListener("click",async()=>{
+    if(busy||!requestId)return;const gen=generation;setBusy(true);status.textContent="Consultando Pagnovo...";
+    try{const result=await call("status",{requestId});if(gen===generation){render(result);await refreshBalance();}}
+    catch(e){if(gen===generation)status.textContent=e.message;}
+    finally{if(gen===generation)setBusy(false);}
+  });
+  fresh.addEventListener("click",()=>{if(busy)return;requestId=null;clearPayment();status.textContent="Novo teste preparado. A cobrança anterior não foi cancelada.";setBusy(false);});
+  balance.addEventListener("click",async()=>{if(busy)return;const gen=generation;setBusy(true);await refreshBalance();if(gen===generation)setBusy(false);});
+  el("pagnovoCopy").addEventListener("click",async()=>{
+    const field=el("pagnovoCode");
+    try{await navigator.clipboard.writeText(field.value);status.textContent="Código de teste copiado. Não use para pagamento real.";}
+    catch{field.focus();field.select();status.textContent="Selecione e copie o código de teste manualmente.";}
+  });
+  el("authLogout")?.addEventListener("click",()=>{
+    generation++;requestId=null;clearPayment();el("pagnovoAvailable").textContent="—";el("pagnovoPending").textContent="—";el("pagnovoBalanceStatus").textContent="";status.textContent="Entre novamente para acessar o Sandbox.";setBusy(false);
+  });
+  setBusy(false);
 })();

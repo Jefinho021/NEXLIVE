@@ -68,3 +68,5 @@
 
 .nex-live-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.nex-live-settings label{min-width:0}.nex-live-settings label:last-child{grid-column:1/-1}#chatMessages{margin-top:14px;height:230px}.nex-chat-message{line-height:1.45;color:var(--white);font-size:12px;overflow-wrap:anywhere;margin:0}.nex-chat-message b{color:var(--cyan);margin-right:5px}
 @media(max-width:420px){.nex-live-settings{gap:0 8px}.nex-live-settings select{padding:10px 6px}}
+
+.nexpix-provider{grid-column:1/-1}.nexpix-provider #pagnovoQR{display:block;max-width:100%;height:auto;background:white;border-radius:8px;margin:12px auto}.nexpix-provider #pagnovoQR[hidden]{display:none}.nexpix-provider textarea{display:block;width:100%;border:1px solid #33334e;border-radius:10px;background:#0a0a16;color:var(--white);padding:12px;resize:vertical;font:inherit;overflow-wrap:anywhere}.nexpix-provider button:disabled{opacity:.5;cursor:not-allowed}

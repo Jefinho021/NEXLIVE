@@ -42,7 +42,7 @@ function buttonByText(root,text){if(root.tag==="button"&&root.textContent===text
 (async()=>{
  await tick();assert.equal(intervals.size,0);
  show("community");await tick();assert.equal(intervals.size,1);assert.equal($("communityConnection").textContent,"ONLINE");
- assert.match(getText($("communityMessages")),/ULTRA/);assert.match(getText($("communityMessages")),/✓/);
+ assert.doesNotMatch(getText($("communityMessages")),/ULTRA|PRO/);assert.match(getText($("communityMessages")),/✓/);
  assert.match(getText($("communityMessages")),/<script>não executar<\/script>/);
  const report=buttonByText($("communityMessages"),"Denunciar");assert.ok(report);report.events.click();assert.equal($("communityReportBox").hidden,false);
  $("communityReportReason").value="spam";await $("communityReportConfirm").events.click();
@@ -54,7 +54,7 @@ function buttonByText(root,text){if(root.tag==="button"&&root.textContent===text
  const mute=buttonByText($("communityMessages"),"Silenciar");assert.ok(mute);mute.events.click();assert.doesNotMatch(getText($("communityMessages")),/Outro streamer/);
  $("communityUnmute").events.click();assert.match(getText($("communityMessages")),/Outro streamer/);
  roomButtons[1].events.click();await tick();assert.equal($("communityRoomTitle").textContent,"# Dicas e ajuda");assert.doesNotMatch(getText($("communityMessages")),/Outro streamer/);
- show("plans");await tick();assert.equal(intervals.size,0);assert.ok(removedChannels>=2);assert.equal($("currentPlan").textContent,"Pro");assert.equal($("currentVerification").textContent,"Perfil não verificado");
+ show("creator");await tick();assert.equal(intervals.size,0);assert.ok(removedChannels>=2);assert.match($("communityOwnVerification").textContent,/gratuita/);
  show("community");await tick();doc.hidden=true;domEvents.visibilitychange();assert.equal(intervals.size,0);
  doc.hidden=false;domEvents.visibilitychange();await tick();assert.equal(intervals.size,1);currentUser=null;events["nexlive-auth-user"]({detail:null});
  assert.equal(intervals.size,0);assert.equal($("communitySend").disabled,true);

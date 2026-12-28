@@ -120,7 +120,7 @@
 #pagnovoHistoryList,#demoLedgerList{max-height:340px;overflow-y:auto;overscroll-behavior:contain}
 /* NEXLIVE Community and membership areas, matching the studio's existing palette. */
 @media(min-width:1150px){.area-menu{grid-template-columns:repeat(6,minmax(0,1fr))}}
-.community-panel,.plans-panel{max-width:100%;width:100%;min-width:0}
+.community-panel{max-width:100%;width:100%;min-width:0}
 .community-subtitle{margin:4px 0 0}
 .community-rooms{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0 12px}
 .community-rooms .button{flex:1;min-width:98px;font-size:12px;padding:10px 8px}
@@ -150,23 +150,11 @@
 .community-report{background:#151425;border-radius:12px;padding:12px}
 .community-rules summary{cursor:pointer;font-weight:700;color:#e7dfff}
 .member-badge{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:3px 6px;font-size:10px;font-weight:900;line-height:1.2;white-space:nowrap;flex-shrink:0}
-.pro-badge{background:#3b2467;color:#e7d7ff;border:1px solid #8b5cf6}
-.ultra-badge{background:#5a3e17;color:#ffe2aa;border:1px solid #eab85a}
 .verified-badge{background:#167bc7;color:#fff;border-radius:50%;width:18px;height:18px;padding:0;font-size:12px}
-.current-membership{border:1px solid #514075;background:#161329;padding:16px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:15px 0;flex-wrap:wrap}
-.current-membership strong{display:block;font-size:22px;margin-top:4px}
-.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.plan-card{background:#111121;border:1px solid var(--line);border-radius:14px;padding:17px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0}
-.plan-card h4,.community-verification h4{margin:0;font-size:16px}
-.plan-card .plan-price{font-weight:800;font-size:19px;margin:0;color:#fff}
-.plan-card ul{font-size:13px;color:var(--muted);padding-left:17px;line-height:1.6;margin:0}
-.plan-card .plan-note{margin-top:auto;color:var(--muted);font-size:11px}
-.plan-mark{font-weight:900;color:#9ca3af;border:1px solid #606078;border-radius:7px;padding:5px 9px}
-.plan-card.plan-pro{border-color:#7950c2}
-.plan-card.plan-ultra{border-color:#a77b37}
+.community-verification h4{margin:0;font-size:16px}
 .community-verification{display:flex;align-items:flex-start;gap:10px;background:#0e1727;border:1px solid #28436c;border-radius:12px;margin:15px 0;padding:14px}
 .community-verification p{margin:5px 0 0}
-@media(max-width:760px){.plan-grid{grid-template-columns:1fr}.community-messages{height:46vh}.community-rooms .button{min-width:0;flex:1 1 30%;font-size:11px}}
+@media(max-width:760px){.community-messages{height:46vh}.community-rooms .button{min-width:0;flex:1 1 30%;font-size:11px}}
 
 /* Creator toolkit: compact cards, responsive controls and original layout previews. */
 .creator-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}

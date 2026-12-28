@@ -24,7 +24,6 @@
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-chat" id="btn-chat" data-tab="tab-chat"><span aria-hidden="true" class="area-icon">▤</span><span>Chat da live</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-community" id="btn-community" data-tab="tab-community"><span aria-hidden="true" class="area-icon">💬</span><span>Comunidade</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-creator" id="btn-creator" data-tab="tab-creator"><span aria-hidden="true" class="area-icon">⚡</span><span>Ferramentas</span></button>
-<button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-plans" id="btn-plans" data-tab="tab-plans"><span aria-hidden="true" class="area-icon">♛</span><span>Planos</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-pet" id="btn-pet" data-tab="tab-pet"><span aria-hidden="true" class="area-icon">🐱</span><span>Bongo Cat</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-ai" id="btn-ai" data-tab="tab-ai"><span aria-hidden="true" class="area-icon">✦</span><span>NEX AI</span></button>
 </div>
@@ -98,7 +97,7 @@
     <div class="actions"><button class="button secondary" type="button" id="communityReportConfirm">Enviar denúncia</button><button class="button ghost" type="button" id="communityReportCancel">Cancelar</button></div>
   </div>
   <details class="community-rules"><summary>Regras da comunidade</summary><p>Respeite os outros. Não envie spam, golpes, ameaças, informações pessoais ou senhas. As mensagens são visíveis aos membros conectados; denúncias ficam registradas para análise da equipe. Você pode silenciar membros neste aparelho e remover suas mensagens.</p></details>
-  <button class="button ghost" type="button" data-open-tab="tab-plans">Conhecer planos e selos</button>
+  <p class="muted" id="communityOwnVerification" role="status">Verificação de perfil concedida pela administração, sem cobrança.</p>
 </article></section>
 <section class="tab-panel" id="tab-creator" role="tabpanel" aria-labelledby="btn-creator" hidden>
 <div class="grid area-grid creator-grid">
@@ -138,19 +137,6 @@
     <button id="creatorClearReports" class="button ghost" type="button" disabled>Limpar relatórios locais</button>
   </article>
 </div></section>
-<section class="tab-panel" id="tab-plans" role="tabpanel" aria-labelledby="btn-plans" hidden>
-<article class="panel plans-panel">
-  <div class="panel-heading"><h3>Planos NEXLIVE</h3><span class="mini-status">MEMBROS</span></div>
-  <div class="current-membership"><div><span class="muted">Seu plano atual</span><strong id="currentPlan">—</strong></div><span id="currentVerification" class="muted">Verificação não consultada</span></div>
-  <div class="plan-grid">
-    <article class="plan-card"><span class="plan-mark plan-free">N</span><h4>Grátis</h4><p class="plan-price">R$ 0</p><ul><li>Gravação e transmissão</li><li>NEXPIX e comunidade</li><li>Sem marca-d'água obrigatória</li></ul><span class="plan-note">Plano base</span></article>
-    <article class="plan-card plan-pro"><span class="member-badge pro-badge">PRO</span><h4>NEXLIVE Pro</h4><p class="plan-price">Em preparação</p><ul><li>Perfis por jogo e kits de cena (teste grátis)</li><li>Backup local de perfis (teste grátis)</li><li>Selo PRO de assinante</li></ul><span class="plan-note">Assinatura ainda indisponível</span></article>
-    <article class="plan-card plan-ultra"><span class="member-badge ultra-badge">ULTRA</span><h4>NEXLIVE Ultra</h4><p class="plan-price">Em preparação</p><ul><li>Recursos Pro</li><li>Relatórios de desempenho (teste grátis)</li><li>Selo ULTRA · automações futuras</li></ul><span class="plan-note">Assinatura ainda indisponível</span></article>
-  </div>
-  <div class="community-verification"><span class="member-badge verified-badge" aria-hidden="true">✓</span><div><h4>Verificação de perfil</h4><p class="muted">O selo azul identifica perfis verificados pela administração. PRO e ULTRA são selos de assinatura, não confirmação de identidade. Nenhum selo pode ser ativado pelo próprio usuário.</p></div></div>
-  <p class="notice" id="plansStatus" role="status">As novas ferramentas estão em teste gratuito. Preços, backup em nuvem e demais vantagens serão definidos antes de habilitar compras.</p>
-  <div class="actions"><button class="button ghost" type="button" id="plansRefresh">Atualizar meu plano</button><button class="button secondary" type="button" data-open-tab="tab-creator">Experimentar ferramentas</button></div>
-</article></section>
 <section class="tab-panel" id="tab-pet" role="tabpanel" aria-labelledby="btn-pet" hidden>
 <div class="grid area-grid area-pet"><article class="panel"><div class="feature-icon">⌨</div><h3>Bongo Cat</h3><p class="notice">Arte oficial ainda não integrada. O modelo disponível é o NEX Bongo, criação original do aplicativo, sem vínculo com o Bongo Cat oficial.</p><label>Modelo disponível<select id="pet"><option value="NEX Bongo">NEX Bongo (original NEXLIVE)</option></select></label><p class="muted"><a href="https://bongo.cat" target="_blank" rel="noopener noreferrer">Conhecer o Bongo Cat original</a> · <a href="https://store.steampowered.com/app/3419430/Bongo_Cat/" target="_blank" rel="noopener noreferrer">Bongo Cat na Steam</a></p><div class="pet-preview" id="petPreview"><span class="pet-preview-cat">🐱</span><small>NEX Bongo · modelo original do app</small></div>
 <div class="pet-controls"><button class="button primary" id="toggleNexPet" type="button" aria-pressed="false">Ativar NEX Bongo</button><label>Tamanho do mascote na interface <input id="nexPetSize" type="range" min="64" max="150" value="96"></label><label class="bongo-live-option"><input id="nexBongoLive" type="checkbox"> Mostrar NEX Bongo na live Android</label><label>Atalho de posição na cena<select id="nexBongoCorner"><option value="top-right">Superior direita</option><option value="top-left">Superior esquerda</option><option value="bottom-right">Inferior direita</option><option value="bottom-left">Inferior esquerda</option></select></label><p class="notice">O NEX Bongo reage a teclas, cliques e toques dentro do app. Na live Android ele toca os tambores automaticamente, sem som e sem ler comandos de outros apps. A opção de live é independente da prévia. Ajuste o tamanho e a posição da transmissão no editor de cenas.</p><p class="notice" id="nexPetStatus" aria-live="polite">Desativado. Ative o modelo provisório para interagir dentro do aplicativo.</p></div></article></div></section>

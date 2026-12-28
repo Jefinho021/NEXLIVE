@@ -1452,30 +1452,28 @@ function nexLocalAnswer(question, context = {}) {
   window.NEXLIVE_AUTH?.getIdentity?.().then(identity=>{if(initGen===generation)resetUser(identity?.userId||null);}).catch(()=>{});
 })();
 
-// NEXLIVE community: authenticated persistent rooms and server-managed membership badges.
+// NEXLIVE community: authenticated persistent rooms and server-managed profile verification.
 (() => {
-  const community=$("tab-community"),plans=$("tab-plans");
-  if(!community||!plans)return;
+  const community=$("tab-community");
+  if(!community)return;
   const list=$("communityMessages"),input=$("communityInput"),send=$("communitySend"),status=$("communityStatus"),connection=$("communityConnection");
   const rooms={general:"# Geral",help:"# Dicas e ajuda",squad:"# Procurar squad"};
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const limit=60,refreshMs=30000;
-  let userId=null,room="general",generation=0,channel=null,interval=null,timer=null,reading=false,dirty=false,realtime=false,sending=false,reportTarget=null,reporting=false,muted=new Set(),rows=[],members=new Map(),pending=null,planGen=0,planBusy=false;
+  let userId=null,room="general",generation=0,channel=null,interval=null,timer=null,reading=false,dirty=false,realtime=false,sending=false,reportTarget=null,reporting=false,muted=new Set(),rows=[],members=new Map(),pending=null,verificationLoaded=false;
   const client=()=>window.NEXLIVE_AUTH?.getCommunityClient?.();
   const active=()=>!!userId&&!community.hidden&&!document.hidden;
-  const planActive=()=>!!userId&&!plans.hidden&&!document.hidden;
   const mutedKey=()=>userId?"nexlive.community.muted.v1."+userId:null;
   const isCurrent=(gen)=>gen===generation&&active();
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   const errorLabel=e=>e?.code==="P0001"?"Aguarde alguns segundos antes de enviar outra mensagem.":e?.code==="23505"?"Este registro já existe.":e?.code==="42501"?"Ação não permitida para esta conta.":"Não foi possível concluir. Confira a conexão e tente novamente.";
-  const membership=row=>({plan:["pro","ultra"].includes(row?.plan)?row.plan:"free",verified:row?.verified===true});
+  const membership=row=>({verified:row?.verified===true});
   const setStatus=t=>status.textContent=t;
   function controls(){
     const allowed=active()&&!!client();input.disabled=!allowed||sending;send.disabled=!allowed||sending||!input.value.trim();
     $("communityRefresh").disabled=!allowed;
     $("communityUnmute").hidden=!muted.size;
     $("communityReportConfirm").disabled=reporting||!allowed||!reportTarget;
-    $("plansRefresh").disabled=!planActive()||planBusy;
   }
   function count(){ $("communityCount").textContent=input.value.length+"/500";controls(); }
   function saveMuted(){try{if(mutedKey())localStorage.setItem(mutedKey(),JSON.stringify([...muted]));}catch{}}
@@ -1491,16 +1489,14 @@ function nexLocalAnswer(question, context = {}) {
   function resetUser(id){
     const next=typeof id==="string"&&uuid.test(id)?id:null;
     if(next===userId)return;
-    stop();planGen++;planBusy=false;userId=next;muted=new Set();rows=[];members=new Map();input.value="";
+    stop();verificationLoaded=false;userId=next;muted=new Set();rows=[];members=new Map();input.value="";
     try{const saved=JSON.parse(localStorage.getItem(mutedKey())||"[]");if(Array.isArray(saved))muted=new Set(saved.filter(v=>typeof v==="string"&&uuid.test(v)).slice(0,200));}catch{}
     list.replaceChildren(el("p","muted",next?"Abra a comunidade para conversar.":"Entre na sua conta para conversar."));
-    $("currentPlan").textContent="—";$("currentVerification").textContent="Verificação não consultada";
+    $("communityOwnVerification").textContent="Verificação de perfil concedida pela administração, sem cobrança.";
     setStatus(next?"Aguardando conexão.":"Entre na sua conta para conversar.");
     count();sync();
   }
   function badge(parent,member){
-    if(member?.plan==="pro")parent.append(el("span","member-badge pro-badge","PRO"));
-    if(member?.plan==="ultra")parent.append(el("span","member-badge ultra-badge","ULTRA"));
     if(member?.verified){const n=el("span","member-badge verified-badge","✓");n.title="Perfil verificado pela administração";n.setAttribute("aria-label","Perfil verificado");parent.append(n);}
   }
   function validRow(row){return row&&uuid.test(row.id||"")&&uuid.test(row.sender_id||"")&&row.room===room&&typeof row.nickname==="string"&&typeof row.body==="string"&&typeof row.created_at==="string"&&Number.isFinite(Date.parse(row.created_at));}
@@ -1532,7 +1528,7 @@ function nexLocalAnswer(question, context = {}) {
   async function loadMembership(ids,db){
     const unique=[...new Set(ids.filter(id=>uuid.test(id)))].slice(0,limit+1);
     if(!unique.length)return new Map();
-    const {data,error}=await db.from("community_memberships").select("user_id,plan,verified").in("user_id",unique);
+    const {data,error}=await db.from("community_memberships").select("user_id,verified").in("user_id",unique);
     if(error)throw error;
     return new Map((data||[]).map(row=>[row.user_id,membership(row)]));
   }
@@ -1545,9 +1541,12 @@ function nexLocalAnswer(question, context = {}) {
       if(error)throw error;if(!isCurrent(gen))return;
       const next=(data||[]).filter(validRow).reverse();
       let badges=new Map();
-      try{badges=await loadMembership(next.map(row=>row.sender_id),db);}catch{/* do not show stale or unverified badges */}
+      let checked=false;
+      try{badges=await loadMembership([...next.map(row=>row.sender_id),userId],db);checked=true;}catch{/* do not show stale or unverified badges */}
       if(!isCurrent(gen))return;
-      rows=next;members=badges;render();
+      rows=next;members=badges;verificationLoaded=checked;
+      $("communityOwnVerification").textContent=!verificationLoaded?"Verificação ainda não consultada.":badges.get(userId)?.verified?"✓ Seu perfil está verificado.":"Selo azul: verificação gratuita concedida pela administração.";
+      render();
       if(!realtime)connection.textContent="SINCRONIZANDO";
       if(!sending)setStatus("Últimas "+limit+" mensagens da sala. "+(realtime?"Conectado em tempo real.":"Atualização automática."));
     }catch(e){if(isCurrent(gen)){connection.textContent="SEM CONEXÃO";setStatus(errorLabel(e));}}
@@ -1567,23 +1566,8 @@ function nexLocalAnswer(question, context = {}) {
     interval=setInterval(()=>{if(active())refresh();},refreshMs);
     refresh();controls();
   }
-  async function refreshPlan(){
-    if(!planActive()||!client()||planBusy)return;
-    const gen=++planGen,id=userId;planBusy=true;controls();
-    $("plansStatus").textContent="Consultando seu plano…";
-    try{
-      const badges=await loadMembership([id],client());
-      if(gen!==planGen||id!==userId||!planActive())return;
-      const value=badges.get(id)||membership(null);
-      $("currentPlan").textContent=value.plan==="free"?"Grátis":value.plan==="pro"?"Pro":"Ultra";
-      $("currentVerification").textContent=value.verified?"✓ Perfil verificado":"Perfil não verificado";
-      $("plansStatus").textContent="As novas ferramentas estão em teste gratuito. Preços, backup em nuvem e demais vantagens serão definidos antes de habilitar compras.";
-    }catch{if(gen===planGen){$("currentPlan").textContent="—";$("currentVerification").textContent="Verificação indisponível";$("plansStatus").textContent="Não foi possível consultar o plano. Tente atualizar."}}
-    finally{if(gen===planGen){planBusy=false;controls();}}
-  }
   function sync(){
     if(active())start();else if(channel||interval!==null)stop();
-    if(planActive())refreshPlan();else if(planBusy){planGen++;planBusy=false;}
     controls();
   }
   document.querySelectorAll("[data-community-room]").forEach(button=>button.addEventListener("click",()=>{
@@ -1634,8 +1618,8 @@ function nexLocalAnswer(question, context = {}) {
     finally{if(gen===generation){reporting=false;controls();}}
   });
   $("communityUnmute").addEventListener("click",()=>{if(!window.confirm("Voltar a mostrar mensagens de todos os membros silenciados?"))return;muted.clear();saveMuted();render();setStatus("Membros desbloqueados neste aparelho.");});
-  $("communityRefresh").addEventListener("click",()=>refresh());$("plansRefresh").addEventListener("click",()=>refreshPlan());
-  const observer=new MutationObserver(sync);observer.observe(community,{attributes:true,attributeFilter:["hidden"]});observer.observe(plans,{attributes:true,attributeFilter:["hidden"]});
+  $("communityRefresh").addEventListener("click",()=>refresh());
+  const observer=new MutationObserver(sync);observer.observe(community,{attributes:true,attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange",sync);
   window.addEventListener("nexlive-auth-user",event=>resetUser(event.detail));
   $("authLogout")?.addEventListener("click",()=>resetUser(null));

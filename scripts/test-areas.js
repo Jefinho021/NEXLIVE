@@ -11,13 +11,13 @@ const expected={
  "tab-chat":["chatConnect","chatMessages"],
  "tab-community":["communityMessages","communityForm","communitySend"],
  "tab-creator":["creatorProfileList","creatorCheckLive","creatorReportList"],
- "tab-plans":["currentPlan","currentVerification","plansRefresh"],
  "tab-pet":["toggleNexPet","nexPetSize","nexBongoLive"],
  "tab-ai":["nexAiForm","nexAiChat"]
 };
 const tabs=[...html.matchAll(/<button[^>]*class="main-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map(x=>x[1]);
 const panels=[...html.matchAll(/<section[^>]*class="tab-panel[^"]*"[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/section>/g)];
-assert.equal(tabs.length,12);assert.equal(panels.length,12);
+assert.ok(!html.includes("tab-plans"),"Planos removidos");
+assert.equal(tabs.length,11);assert.equal(panels.length,11);
 assert.ok(!/class="quick-(?:actions|card|icon)\b/.test(html),"Os atalhos duplicados não devem aparecer na tela inicial");
 assert.ok(html.includes('href="#studioMenu"')&&html.includes('id="studioMenu"'),"Menu Áreas deve continuar acessível");
 assert.ok(panels.find(x=>x[1]==="tab-lives")[2].includes("Multistream · Destinos"),"Multistream deve continuar em Lives");
@@ -44,4 +44,4 @@ assert.equal(ctx.nav.activate("missing"),false);
 tabNodes[0].events.keydown({key:"End",preventDefault(){}});
 assert.equal(panelNodes.find(x=>!x.hidden).id,tabs.at(-1));
 assert.ok(tabNodes.at(-1).focused);
-console.log("PASS: doze áreas, IDs sem duplicação, atalhos válidos, controles no painel correto e navegação/teclado.");
+console.log("PASS: onze áreas, IDs sem duplicação, atalhos válidos, controles no painel correto e navegação/teclado.");

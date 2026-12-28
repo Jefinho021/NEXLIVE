@@ -15,6 +15,9 @@ const expected={
 const tabs=[...html.matchAll(/<button[^>]*class="main-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map(x=>x[1]);
 const panels=[...html.matchAll(/<section[^>]*class="tab-panel[^"]*"[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/section>/g)];
 assert.equal(tabs.length,9);assert.equal(panels.length,9);
+assert.ok(!/class="quick-(?:actions|card|icon)\b/.test(html),"Os atalhos duplicados não devem aparecer na tela inicial");
+assert.ok(html.includes('href="#studioMenu"')&&html.includes('id="studioMenu"'),"Menu Áreas deve continuar acessível");
+assert.ok(panels.find(x=>x[1]==="tab-lives")[2].includes("Multistream · Destinos"),"Multistream deve continuar em Lives");
 assert.deepEqual(new Set(tabs),new Set(Object.keys(expected)));
 for(const [id,ids] of Object.entries(expected)){
  const panel=panels.find(x=>x[1]===id);assert.ok(panel,id);

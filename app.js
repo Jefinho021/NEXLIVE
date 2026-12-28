@@ -115,12 +115,22 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
       if (nativeCapture) {
         // Android 13+: a notificação mantém visível o estado da gravação.
         try { await nativeCapture.requestPermissions({ permissions: ["notifications"] }); } catch {}
+        const nativeAudioMode = $r("recordAudio").value;
+        const useMicrophone = nativeAudioMode === "mic" || nativeAudioMode === "system-mic";
+        if (useMicrophone) {
+          const audioPermission = await nativeCapture.requestPermissions({ permissions: ["microphone"] });
+          if (audioPermission?.microphone !== "granted" && audioPermission?.microphone?.granted !== true) {
+            throw new Error("Permissão do microfone não concedida.");
+          }
+        }
         const permission = await nativeCapture.requestCapturePermission();
         if (!permission?.granted) throw new Error("Permissão de captura não concedida.");
         window.__nexNativeCapture = nativeCapture;
         start.disabled = false;
         setStatus("PERMISSÃO LIBERADA","Pronta para gravar a tela do Android");
-        $r("recordNotice").textContent = "Permissão Android concedida. Toque em Gravar para iniciar a captura nativa da tela. Nesta primeira etapa, o vídeo é salvo em MP4 sem áudio.";
+        $r("recordNotice").textContent = useMicrophone
+          ? "Permissão concedida. A gravação nativa usará o microfone; o áudio interno do jogo ainda não está integrado."
+          : "Permissão concedida. A gravação nativa será feita sem áudio. Escolha Microfone e prepare novamente para incluir sua voz.";
         return;
       }
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Tente pelo Chrome atualizado em uma conexão HTTPS.");
@@ -151,11 +161,15 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
   start.addEventListener("click", async () => {
     if (window.__nexNativeCapture) {
       try {
-        await window.__nexNativeCapture.startCapture();
+        const nativeAudioMode = $r("recordAudio").value;
+        const useMicrophone = nativeAudioMode === "mic" || nativeAudioMode === "system-mic";
+        await window.__nexNativeCapture.startCapture({ audioEnabled: useMicrophone });
         start.disabled = true; pause.disabled = true; stop.disabled = false; prepare.disabled = true;
         $r("recordLiveIndicator").hidden = false;
         setStatus("GRAVANDO","Captura nativa Android em andamento");
-        $r("recordNotice").textContent = "Captura nativa em andamento. O Android exibirá uma notificação enquanto a tela estiver sendo gravada. Use Finalizar para salvar o MP4.";
+        $r("recordNotice").textContent = useMicrophone
+          ? "Gravando tela e microfone. O áudio interno do jogo ainda não está disponível nesta versão."
+          : "Gravando tela sem áudio. O Android exibirá uma notificação durante a captura.";
       } catch (e) { $r("recordNotice").textContent = "Falha ao iniciar captura nativa: " + e.message; }
       return;
     }
@@ -193,9 +207,11 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
         start.disabled = true; pause.disabled = true; stop.disabled = true; prepare.disabled = false;
         $r("recordLiveIndicator").hidden = true;
         setStatus("FINALIZADO","Captura nativa encerrada");
-        $r("recordNotice").textContent = result?.filePath
-          ? "MP4 salvo no armazenamento do app: " + result.filePath + ". Nesta versão inicial, a captura nativa é sem áudio e o arquivo ainda não aparece na biblioteca visual."
-          : "Captura encerrada. Verifique a pasta de gravações do NEXLIVE.";
+        $r("recordNotice").textContent = result?.galleryUri
+          ? "MP4 salvo na galeria, em Filmes/NEXLIVE. " + (result.filePath ? "Cópia interna: " + result.filePath : "")
+          : result?.filePath
+            ? "MP4 salvo no armazenamento do NEXLIVE, mas não foi possível copiá-lo para a galeria: " + result.filePath
+            : "Captura encerrada. Não foi possível confirmar o arquivo salvo.";
       } catch (e) { $r("recordNotice").textContent = "Falha ao finalizar captura: " + e.message; }
       return;
     }

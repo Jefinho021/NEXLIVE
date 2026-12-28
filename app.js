@@ -113,6 +113,8 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
     try {
       const nativeCapture = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
       if (nativeCapture) {
+        // Android 13+: a notificação mantém visível o estado da gravação.
+        try { await nativeCapture.requestPermissions({ permissions: ["notifications"] }); } catch {}
         const permission = await nativeCapture.requestCapturePermission();
         if (!permission?.granted) throw new Error("Permissão de captura não concedida.");
         window.__nexNativeCapture = nativeCapture;
@@ -339,8 +341,11 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
     status("Enviando vídeo do segundo celular…");
   }
   el("sendCamera").addEventListener("click", async () => {
-    try { await publish(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true })); }
-    catch (e) { status("Não foi possível abrir câmera/microfone: " + e.message); }
+    try {
+      const nativeCapture = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
+      if (nativeCapture) await nativeCapture.requestPermissions({ permissions: ["camera", "microphone"] });
+      await publish(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true }));
+    } catch (e) { status("Permissão ou acesso à câmera/microfone não concedido: " + e.message); }
   });
   el("sendScreen").addEventListener("click", async () => {
     try {

@@ -8,7 +8,7 @@
   const preview = document.getElementById("petPreview");
   if (!overlay || !sprite || !toggle || !size) return;
   const STORE = "nexlive.pet.enabled.v1";
-  let enabled = false, targetX = Math.max(60, window.innerWidth * .5), hideTimer;
+  let enabled = false, targetX = Math.max(60, window.innerWidth * .5), hideTimer, moveFrame = 0, pendingX = targetX;
   const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
   function setEnabled(value) {
     enabled = value;
@@ -23,7 +23,7 @@
   }
   function moveTo(x) {
     targetX = clamp(x, 52, window.innerWidth - 52);
-    sprite.style.left = targetX + "px";
+    sprite.style.setProperty("--pet-x", targetX + "px");
   }
   function react(message) {
     if (!enabled) return;
@@ -42,17 +42,26 @@
     sprite.style.height = (px * 1.16) + "px";
   });
   document.addEventListener("pointermove", event => {
-    if (!enabled) return;
-    moveTo(event.clientX);
+    if (!enabled || document.hidden) return;
+    pendingX = event.clientX;
+    if (moveFrame) return;
+    moveFrame = requestAnimationFrame(() => {
+      moveFrame = 0;
+      moveTo(pendingX);
+    });
   }, {passive:true});
   document.addEventListener("keydown", event => {
-    if (!enabled || event.repeat || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable) return;
+    if (!enabled || event.repeat || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName || "") || event.target.isContentEditable) return;
     react(event.key === " " ? "pulo! 🐾" : "miau! ⌨️");
   });
   document.addEventListener("click", event => {
     if (enabled && event.target.closest("button,a")) react("vamos lá! 📸");
   });
   window.addEventListener("resize", () => moveTo(clamp(targetX,52,window.innerWidth-52)));
+  document.addEventListener("visibilitychange", () => {
+    overlay.classList.toggle("is-paused", document.hidden);
+    if (document.hidden && moveFrame) { cancelAnimationFrame(moveFrame); moveFrame = 0; }
+  });
   if (selector && preview) {
     selector.value = "NEX Gatinho";
     selector.addEventListener("change", () => {

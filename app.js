@@ -1,11 +1,20 @@
 const $ = (id) => document.getElementById(id);
-$("checkStream").addEventListener("click", () => {
-  const server = $("server").value.trim();
-  const key = $("streamKey").value.trim();
-  const validUrl = /^rtmps?:\/\//i.test(server);
-  $("streamMessage").textContent = validUrl && key
-    ? "Formato válido. Toque em Iniciar transmissão para conectar ao servidor."
-    : "Informe um endereço RTMP/RTMPS válido e a chave de transmissão.";
+const NEX_YOUTUBE_SERVER="rtmps://a.rtmps.youtube.com:443/live2";
+function nexLiveEndpoint(server,key,youtubeOnly=false){
+  server=String(server||"").trim();key=String(key||"").trim();
+  if(!/^rtmps?:\/\/[^\s/]+\/[^\s]+$/i.test(server)||!key||/\s/.test(key))throw new Error("Informe o endereço RTMP/RTMPS e a chave privada.");
+  if(youtubeOnly){
+    let parsed;try{parsed=new URL(server);}catch{throw new Error("Endereço do YouTube inválido.");}
+    if(parsed.protocol!=="rtmps:"||parsed.hostname.toLowerCase()!=="a.rtmps.youtube.com"||(parsed.port!==""&&parsed.port!=="443")||parsed.pathname.replace(/\/+$/,"")!=="/live2"||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("Use o servidor principal RTMPS do YouTube ou selecione configuração manual.");
+    if(!/^[A-Za-z0-9_-]{6,200}$/.test(key))throw new Error("Cole apenas a chave do YouTube Studio, não a URL completa.");
+  }
+  return server.replace(/\/+$/,"")+"/"+key.replace(/^\/+/,"");
+}
+$("checkStream").addEventListener("click",()=>{
+  try{
+    nexLiveEndpoint($("server").value,$("streamKey").value,$("liveDestination").value==="youtubeTest");
+    $("streamMessage").textContent="Formato válido. A chave e a conta só serão confirmadas ao conectar.";
+  }catch(e){$("streamMessage").textContent=e.message;}
 });
 
 // NEXLIVE Multistream: destinations with private keys held only in memory.
@@ -222,12 +231,59 @@ const nexNativeStatus=(()=>{
   const el = id => document.getElementById(id);
   const button = el("startLive");
   const native = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
-  let pending = false, snapshot = null, mixerTimer, imageLoading = false, previewPending = false;
+  let pending = false, snapshot = null, mixerTimer, imageLoading = false, previewPending = false, youtubeChecking=false;
+  const isYoutubeTest=()=>el("liveDestination").value==="youtubeTest";
+  function updateUploadHint(){
+    const bitrate=Number(el("liveBitrate").value),valid=Number.isFinite(bitrate)&&bitrate>=500&&bitrate<=12000;
+    const mbps=valid?Math.ceil((bitrate+128)*1.5/100)/10:0;
+    el("youtubeUploadHint").textContent=valid?"Upload estável sugerido: pelo menos "+mbps.toLocaleString("pt-BR",{minimumFractionDigits:1})+" Mbps (estimativa com margem, não é medição).":"Informe um bitrate válido.";
+  }
+  ["change","input"].forEach(event=>el("liveBitrate").addEventListener(event,updateUploadHint));
+  el("liveProfile").addEventListener("change",updateUploadHint);
+  function applyYoutubeProfile(){
+    el("server").value=NEX_YOUTUBE_SERVER;
+    el("liveProfile").value="balanced";el("liveProfile").dispatchEvent(new Event("change"));
+    el("liveOrientation").value="landscape";el("liveAudio").value="system-mic";
+    el("liveRetry").checked=false;el("liveRecordTogether").checked=false;updateUploadHint();
+    el("streamMessage").textContent="Teste 720p · 30 FPS · 3.000 kbps. Cole a chave e confirme a privacidade no Studio.";
+  }
+  function updateDestination(){
+    const youtube=isYoutubeTest();
+    el("youtubeSetupPanel").hidden=!youtube;el("youtubePrivateLabel").hidden=!youtube;
+    el("streamKey").value="";el("youtubePrivate").checked=false;
+    if(youtube)applyYoutubeProfile();else{el("server").value="";el("streamMessage").textContent="Informe o servidor e a chave da plataforma escolhida.";}
+    if(snapshot)render(snapshot);else el("liveRecordTogether").disabled=youtube;
+  }
+  el("liveDestination").addEventListener("change",updateDestination);
+  el("youtubeSetup").addEventListener("click",()=>{if(!pending&&!snapshot?.busy)applyYoutubeProfile();});
+  el("streamKey").addEventListener("input",()=>{if(isYoutubeTest())el("youtubePrivate").checked=false;});
+  el("youtubeStudio").addEventListener("click",async()=>{
+    if(pending||snapshot?.busy)return;
+    try{if(native())await native().openYouTubeStudio();else window.open("https://studio.youtube.com/","_blank","noopener,noreferrer");}
+    catch{el("youtubeConnectionStatus").textContent="Abra studio.youtube.com no navegador do celular.";}
+  });
+  el("youtubeTestConnection").addEventListener("click",async()=>{
+    if(youtubeChecking||pending||snapshot?.busy)return;
+    const status=el("youtubeConnectionStatus");
+    if(!native()){status.textContent="Teste de rede disponível no APK Android.";return;}
+    youtubeChecking=true;el("youtubeTestConnection").disabled=true;status.textContent="Verificando TLS com o servidor do YouTube…";
+    try{
+      const result=await native().testYouTubeConnection();
+      status.textContent=result.reachable?"Servidor RTMPS acessível. Isso não valida a chave, o upload ou o canal.":"Não foi possível conectar com segurança. Confira a rede.";
+    }catch(e){status.textContent=e.message||"Falha de conexão. Confira internet e tente novamente.";}
+    finally{youtubeChecking=false;el("youtubeTestConnection").disabled=!!(pending||snapshot?.busy);}
+  });
+  // This version is prepared for the first YouTube test; existing recordings and scenes are not deleted.
+  try{if(localStorage.getItem("nexlive.youtubeTestPreset.v1")!=="on"){applyYoutubeProfile();localStorage.setItem("nexlive.youtubeTestPreset.v1","on");}}catch{}
+  updateUploadHint();
+
   function composition(alert = "") {
+    if(isYoutubeTest())return {scene:"Gameplay",overlayText:"",overlayImage:"",layout:"",facecam:false,bongo:false,alert:""};
     return {...nexSceneEditor.payload(),facecam:el("liveFacecam").checked,
       cameraCorner:el("cameraCorner").value,cameraRotation:Number(el("cameraRotation").value),bongo:el("nexBongoLive").checked,bongoCorner:el("nexBongoCorner").value,bongoSize:Number(el("nexPetSize").value),alert};
   }
   async function applyLayout(alert = "") {
+    if(isYoutubeTest()){el("sourceStatus").textContent="O modo de teste YouTube usa somente jogo e áudio. Use configuração manual para cenas personalizadas.";return;}
     if (imageLoading) {el("sourceStatus").textContent="Aguarde o processamento da imagem.";return;}
     if (!snapshot?.live || !snapshot.busy || !native()) {
       el("sourceStatus").textContent=alert ? "Inicie a live Android para exibir o alerta." : "Layout preparado para a próxima live Android.";if(!alert)el("sceneStatus").textContent="Cena preparada para a próxima live Android.";return;
@@ -257,7 +313,7 @@ const nexNativeStatus=(()=>{
     }catch(e){el("sourceStatus").textContent=e.message||"Imagem inválida.";el("overlayFile").value="";}
     finally{URL.revokeObjectURL(url);imageLoading=false;}
   });
-  const configIds = ["server","streamKey","liveProfile","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether","liveFacecam"];
+  const configIds = ["liveDestination","youtubePrivate","youtubeSetup","youtubeStudio","youtubeTestConnection","server","streamKey","liveProfile","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether","liveFacecam"];
   function render(status) {
     snapshot = status;
     const liveBusy = status.busy && status.live;
@@ -266,11 +322,13 @@ const nexNativeStatus=(()=>{
       const recordId=key==="mic"?"recordMicVolume":"recordGameVolume", recordOut=key==="mic"?"recordMicValue":"recordGameValue";
       if(status.busy&&status.state!=="starting"&&Number.isFinite(status[key])&&![el(id),el(recordId)].includes(document.activeElement)){el(id).value=status[key];el(out).textContent=status[key]+"%";el(recordId).value=status[key];el(recordOut).textContent=status[key]+"%";}
     }
-    const display = {idle:"OFFLINE",starting:"PREPARANDO",connecting:"CONECTANDO",connected:"AO VIVO",reconnecting:"RECONECTANDO",saving:"SALVANDO",recording:"GRAVANDO",error:"ERRO"};
+    const display = {idle:"OFFLINE",starting:"PREPARANDO",connecting:"CONECTANDO",connected:"RTMP CONECTADO",reconnecting:"RECONECTANDO",saving:"SALVANDO",recording:"GRAVANDO",error:"ERRO"};
     el("liveState").textContent = status.live ? (display[status.state] || status.state) : (status.busy ? "GRAVAÇÃO ATIVA" : "OFFLINE");
     button.textContent = liveBusy ? "Parar transmissão" : "Iniciar transmissão";
     button.disabled = pending || (status.busy && !status.live);
     configIds.forEach(id => { el(id).disabled = pending || !!status.busy; });
+    el("youtubeTestConnection").disabled=pending||!!status.busy||youtubeChecking;
+    if(isYoutubeTest())el("liveRecordTogether").disabled=true;
     el("liveActualFps").textContent = status.live && status.busy ? String(status.fps || 0) : "—";
     el("liveActualBitrate").textContent = status.live && status.busy ? Math.round((status.bitrate || 0)/1000)+" kbps" : "—";
     el("liveDropped").textContent = status.live && status.busy ? String(status.droppedFrames || 0) : "—";
@@ -279,7 +337,7 @@ const nexNativeStatus=(()=>{
     el("multiStates").textContent=status.live&&status.busy&&Array.isArray(status.destinations)?status.destinations.map((d,i)=>"Destino "+(i+1)+": "+d).join(" · "):"";
     const thermal=["Normal","Leve","Moderado","Elevado","Crítico","Emergência","Desligamento"][status.thermal];
     el("thermalState").textContent=thermal||"—";
-    el("performanceHint").textContent=status.live&&status.busy&&status.state==="connected"?(status.thermal>=3?"Aquecimento elevado: reduza resolução/FPS na próxima sessão.":status.fps>0&&status.fps<status.requestedFps*.8?"FPS do encoder abaixo do alvo. Experimente o perfil Leve.":status.droppedFrames>0?"Há descarte de quadros. Se continuar aumentando, reduza bitrate ou destinos.":""):"";
+    el("performanceHint").textContent=status.live&&status.busy&&status.state==="connected"?(status.thermal>=3?"Aquecimento elevado: reduza resolução/FPS na próxima sessão.":status.elapsedMs>10000&&status.fps===0?"Encoder sem quadros; confira se o Android autorizou a tela.":status.fps>0&&status.fps<status.requestedFps*.8?"FPS do encoder abaixo do alvo. Experimente o perfil Leve.":status.droppedFrames>0?"Há descarte de quadros. Se continuar aumentando, reduza bitrate ou destinos.":""):"";
     el("cameraState").textContent=status.live&&status.busy ? "Facecam: "+(status.cameraState||"aguardando") : "Câmera inativa.";
     if(status.scene && status.live && status.busy) el("sceneStatus").textContent="Cena no compositor: "+status.scene;
     if (status.live || status.busy || status.state === "error") el("liveDetails").textContent = status.message || "";
@@ -289,11 +347,7 @@ const nexNativeStatus=(()=>{
     }
   }
   const refresh = nexNativeStatus.refresh;
-  function endpoint() {
-    const url = el("server").value.trim(), key = el("streamKey").value.trim();
-    if (!/^rtmps?:\/\/[^\s/]+\/[^\s]+$/i.test(url) || !key || /\s/.test(key)) throw new Error("Informe o endereço RTMP/RTMPS e a chave privada.");
-    return url.replace(/\/+$/, "") + "/" + key.replace(/^\/+/, "");
-  }
+  function endpoint(){return nexLiveEndpoint(el("server").value,el("streamKey").value,isYoutubeTest());}
   function volume() { return {mic:Number(el("micVolume").value),game:Number(el("gameVolume").value)}; }
   for (const [id,recordId,recordOut] of [["micVolume","recordMicVolume","recordMicValue"],["gameVolume","recordGameVolume","recordGameValue"]]) {
     el(recordId).addEventListener("input",()=>{el(id).value=el(recordId).value;el(id).dispatchEvent(new Event("input"));});
@@ -311,12 +365,14 @@ const nexNativeStatus=(()=>{
   button.addEventListener("click", async () => {
     if (pending) return;
     if (!native()) { el("liveDetails").textContent = el("liveQuickDetails").textContent = "Use o APK Android para iniciar a transmissão nativa."; return; }
-    pending = true; button.disabled = true;
+    pending = true; button.disabled = true;configIds.forEach(id=>el(id).disabled=true);
     try {
       const current = await native().getCaptureStatus();
       if (current.busy && current.live) { await native().stopLive(); return; }
       if (current.busy) throw new Error("Finalize a gravação antes de iniciar a live.");
-      const url = endpoint(), audioMode = el("liveAudio").value;
+      const youtube=isYoutubeTest();
+      if(youtube&&!el("youtubePrivate").checked)throw new Error("Confirme que a live está Privada no YouTube Studio antes do teste.");
+      const url=endpoint(),audioMode=el("liveAudio").value;
       const bitrate = Number(el("liveBitrate").value);
       if (!Number.isInteger(bitrate) || bitrate < 500 || bitrate > 12000) throw new Error("Bitrate deve estar entre 500 e 12.000 kbps.");
       try { await native().requestPermissions({permissions:["notifications"]}); } catch {}
@@ -325,20 +381,24 @@ const nexNativeStatus=(()=>{
         if (result?.microphone !== "granted" && result?.microphone?.granted !== true) throw new Error("Permissão de áudio não concedida.");
       }
       if(imageLoading) throw new Error("Aguarde o processamento da imagem.");
-      const localLink=el("lanEnabled").checked?el("lanHostCode").value:"";
-      if(el("lanEnabled").checked&&!localLink)throw new Error("Gere o código NEXLINK primeiro.");
+      const localLink=!youtube&&el("lanEnabled").checked?el("lanHostCode").value:"";
+      if(!youtube&&el("lanEnabled").checked&&!localLink)throw new Error("Gere o código NEXLINK primeiro.");
       if(localLink&&el("liveFacecam").checked)throw new Error("Escolha a câmera do NEXLINK ou a frontal local.");
-      const extraUrls=window.nexExtraEndpoints?.()||[];
+      const extraUrls=youtube?[]:(window.nexExtraEndpoints?.()||[]);
       if(extraUrls.length&&new Set([url,...extraUrls]).size!==extraUrls.length+1)throw new Error("Não repita destinos RTMP.");
-      if(el("liveFacecam").checked) {const p=await native().requestPermissions({permissions:["camera"]});if(p?.camera!=="granted")throw new Error("Permissão de câmera não concedida.");}
+      if(!youtube&&el("liveFacecam").checked) {const p=await native().requestPermissions({permissions:["camera"]});if(p?.camera!=="granted")throw new Error("Permissão de câmera não concedida.");}
       const permission = await native().requestCapturePermission();
       if (!permission.granted) throw new Error("Captura não autorizada.");
-      await native().startLive({url,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:el("liveRecordTogether").checked,localLink,extraUrls,...volume(),...composition()});
+      await native().startLive({url,simpleLive:youtube,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:!youtube&&el("liveRecordTogether").checked,localLink,extraUrls,...volume(),...composition()});
+      el("streamKey").blur();el("streamKey").value="";
+      el("youtubePrivate").checked=false;
+      el("streamMessage").textContent="Captura solicitada. Aguarde a conexão; confira o sinal no Studio em outro dispositivo.";
       el("liveDetails").textContent = "Preparando o encoder; aguarde a confirmação do servidor.";
     } catch (e) { el("streamMessage").textContent = e.message || "Falha ao iniciar a live."; }
-    finally { pending = false; await refresh(); button.disabled = !!(snapshot?.busy && !snapshot?.live); }
+    finally { pending = false; const latest=await refresh();if(!latest&&snapshot)render(snapshot);else if(!latest)configIds.forEach(id=>el(id).disabled=false);button.disabled = !!(snapshot?.busy && !snapshot?.live); }
   });
   if (native()) nexNativeStatus.subscribe(render);
+  else el("liveRecordTogether").disabled=isYoutubeTest();
 })();
 
 

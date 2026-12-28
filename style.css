@@ -110,3 +110,6 @@
 .record-tools .check{display:flex;align-items:center;gap:9px}
 .record-tools .check input{width:auto;margin:0;flex-shrink:0}
 .area-pet a{color:#a5d8ff}
+
+/* Primeiro teste no YouTube */
+.youtube-setup{padding:12px;margin:10px 0 14px;background:#151323;border:1px solid #41335f;border-radius:12px}.youtube-setup>.muted{margin:0 0 10px;line-height:1.5}.youtube-setup .actions{flex-wrap:wrap;gap:7px}.youtube-setup .notice{margin:10px 0 0}.youtube-setup[hidden],#youtubePrivateLabel[hidden]{display:none!important}

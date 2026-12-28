@@ -102,3 +102,11 @@ Na área Gravação, **Mostrar painel sobre o jogo** vem marcado por padrão e p
 - Replay beta: marca até cinco clipes de aproximadamente 15 segundos durante uma gravação, que são extraídos do MP4 por remux ao finalizar. O início é alinhado a um quadro-chave (a duração pode variar). Não é um buffer de replay instantâneo; a gravação precisa ser finalizada. Android 10+ tenta publicar na galeria e preserva arquivos privados se necessário.
 - A aba Bongo Cat substitui a seleção anterior do NEX PET. O NEX Bongo é um modelo original e independente; não é o personagem oficial. O Bongo Cat da Steam e a arte original do meme não foram copiados. A integração de ativos oficiais fica pendente de autorização de redistribuição.
 - Testes locais verificam a ligação de controles e gerador; a compilação e o teste físico no Android ainda são necessários para validar reprodução, permissões, janelas e desempenho.
+
+
+### Primeira transmissão de teste no YouTube
+1. Em Lives, selecione YouTube · primeira live (teste privado). O servidor RTMPS fica predefinido (confira o endereço exibido no Studio), e o perfil 720p30, 3.000 kbps tem prioridade de teste; reduza para 480p30 se a conexão ou aparelho não sustentar o alvo.
+2. No YouTube Studio, habilite transmissão por codificador, crie uma live Privada, confira a URL RTMPS e copie a chave. A habilitação inicial pode demorar. Não compartilhe a chave, e não abra o Studio no aparelho enquanto captura a tela.
+3. Cole a chave no aplicativo, confirme a privacidade e inicie. Dê as permissões necessárias. O botão Testar conexão verifica apenas TLS no servidor principal, sem publicar ou transmitir a chave. A chave fica somente na memória e o campo é limpo ao solicitar a captura.
+4. Aguarde RTMP CONECTADO e confira o vídeo/áudio no Studio, de preferência em outro aparelho. A conexão do encoder não comprova publicação nem visibilidade. Finalize pelo aplicativo ou notificação e encerre no Studio, se necessário.
+5. Por segurança e desempenho, o modo de teste usa um destino e não aplica facecam/mascote/cenas personalizadas/NEXLINK nem gravação simultânea. Para usar as outras funções, escolha Configuração manual. As cenas existentes são preservadas.

@@ -215,4 +215,25 @@ for (const p of permissions) if (!manifest.includes(p)) manifest = manifest.repl
 const service = '<service android:name=".NexCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />';
 if (!manifest.includes('NexCaptureService')) manifest = manifest.replace('</application>', '        ' + service + '\\n    </application>');
 fs.writeFileSync(manifestPath, manifest);
-console.log('NEXLIVE native MediaProjection plugin and foreground service configured.');
+
+// RootEncoder: dependência nativa para transmissão RTMP/RTMPS (primeira etapa de integração).
+const rootGradlePath = path.join(root, 'android/build.gradle');
+let rootGradle = fs.readFileSync(rootGradlePath, 'utf8');
+if (!rootGradle.includes('https://jitpack.io')) {
+  rootGradle = rootGradle.replace(
+    /allprojects\\s*\\{\\s*repositories\\s*\\{/,
+    match => match + "\\n        maven { url 'https://jitpack.io' }"
+  );
+  fs.writeFileSync(rootGradlePath, rootGradle);
+}
+const appGradlePath = path.join(root, 'android/app/build.gradle');
+let appGradle = fs.readFileSync(appGradlePath, 'utf8');
+if (!appGradle.includes('com.github.pedroSG94.RootEncoder:library')) {
+  appGradle = appGradle.replace(
+    /dependencies\\s*\\{/,
+    match => match + "\\n    implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'"
+  );
+  fs.writeFileSync(appGradlePath, appGradle);
+}
+
+console.log('NEXLIVE native MediaProjection plugin and RootEncoder dependency configured.');

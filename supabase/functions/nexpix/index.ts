@@ -54,7 +54,7 @@ async function provider(key: string, path: string, body?: Record<string, unknown
     const detail = data?.code;
     const phase = body ? "criação" : path.includes("/balance") ? "saldo" : "consulta";
     // Identify validation fields without returning provider messages, credentials or personal data.
-    const indicators = [data?.message, data?.errors, data?.code].map(item => JSON.stringify(item) || "").join(" ").toLowerCase();
+    const indicators = [data?.message, data?.errors, data?.code, data?.error, data?.details, data?.detail].map(item => JSON.stringify(item) || "").join(" ").toLowerCase();
     const fields = [
       ["cpf", /cpf|responsibledocument|documento|document/],
       ["e-mail", /email|e-mail/],
@@ -139,10 +139,23 @@ Deno.serve(async (req) => {
             !/^\d{11}$/.test(String(payer.cpf)) || !/^\d{10,13}$/.test(String(payer.phone))) {
           throw new HttpError(503, "Configure os dados fictícios do comprador de teste no servidor.");
         }
+        // Migrate only the exact legacy synthetic payer to its valid check digits.
+        // sandboxConfig has already rejected any non-test provider key.
+        const payerCpf = String(payer.cpf) === "12345678901" &&
+          payer.email === "teste@example.com" && payer.name === "Comprador Teste"
+          ? "12345678909" : String(payer.cpf);
+        const cpfDigit = (prefix: string) => {
+          const total = [...prefix].reduce((sum, digit, i) => sum + Number(digit) * (prefix.length + 1 - i), 0);
+          return (total * 10 % 11) % 10;
+        };
+        if (/^(\d)\1{10}$/.test(payerCpf) || cpfDigit(payerCpf.slice(0, 9)) !== Number(payerCpf[9]) ||
+            cpfDigit(payerCpf.slice(0, 10)) !== Number(payerCpf[10])) {
+          throw new HttpError(503, "Os dados fictícios do comprador precisam de um CPF de teste com dígitos verificadores válidos.");
+        }
         result = await provider(key, "/transactions/v2/purchase", {
-          subAccountId, name: payer.name, email: payer.email, cpf: String(payer.cpf), phone: String(payer.phone),
+          subAccountId, name: payer.name, email: payer.email, cpf: payerCpf, phone: String(payer.phone),
           amount, currency: "BRL", paymentMethod: "PIX", description: "NEXPIX - TESTE SEM VALOR REAL",
-          responsibleDocument: String(payer.cpf), responsibleExternalId: "nexpix-sandbox-buyer", externalId,
+          responsibleDocument: payerCpf, responsibleExternalId: "nexpix-sandbox-buyer", externalId,
           restrictPayerDocument: true,
         });
       }

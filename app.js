@@ -78,46 +78,129 @@ $("simulate").addEventListener("click", () => {
     " · margem bruta prevista NEXLIVE " + money(fee) + ". A tarifa do provedor ainda precisa ser descontada/negociada.";
 });
 
-// NEXLIVE Studio: cenas e controles da composição Android.
-let activeScene = "Gameplay";
-const sceneName = document.getElementById("previewSceneName");
-function setScene(scene) {
-  const allowed = ["Gameplay","Starting Soon","Just Chatting","BRB"];
-  if (!allowed.includes(scene)) return;
-  document.querySelectorAll(".scene").forEach(item => item.classList.toggle("active", item.dataset.scene === scene));
-  activeScene = scene;
-  sceneName.textContent = activeScene.toUpperCase();
-  document.getElementById("sceneStatus").textContent = "Cena selecionada: " + activeScene;
-  window.dispatchEvent(new Event("nex-scene-changed"));
-  document.getElementById("previewSourceName").textContent = activeScene === "Starting Soon" ? "Sua live vai começar" : activeScene === "BRB" ? "Intervalo rápido" : activeScene === "Just Chatting" ? "Câmera opcional + gameplay" : "Captura de jogo + Microfone";
-}
-document.querySelectorAll(".scene").forEach(button => button.addEventListener("click", () => setScene(button.dataset.scene)));
+// Visual scene editor: independent portrait/landscape layouts, percent-based geometry.
+const nexSceneEditor = (() => {
+  const $ = id=>document.getElementById(id), keys=["game","image","text","camera","bongo"], storeKey="nexlive.scenes.v1";
+  const canvas=$("sceneCanvas"), list=$("sceneSelect"), picker=$("editorSource");
+  const box=(x,y,w,h,visible=true)=>({x,y,w,h,visible});
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(Number(v))?Number(v):a));
+  const safeBox=(b,d)=>{b=b&&typeof b==="object"?b:d;const w=clamp(b.w,5,100),h=clamp(b.h,5,100);return box(clamp(b.x,0,100-w),clamp(b.y,0,100-h),w,h,b.visible!==false);};
+  const defaults=(type,orientation)=>{
+    const portrait=orientation==="portrait", idle=type==="Starting Soon"||type==="BRB", chatting=type==="Just Chatting";
+    const cameraW=portrait?36:28,cameraH=portrait?15:37;
+    return {game:box(0,0,100,100,!idle),image:box(3,17,25,22),text:idle?box(8,38,84,24):box(3,86,62,11),camera:box(97-cameraW,97-cameraH,cameraW,cameraH,!idle),bongo:portrait?box(76,3,21,10):box(84,3,13,20),background:idle?"#24173f":"#101020",brightness:0,contrast:100,saturation:100,mirror:false};
+  };
+  function make(id,name,type,text=""){return {id,name,type,text,image:"",layouts:{landscape:defaults(type,"landscape"),portrait:defaults(type,"portrait")}};}
+  const built=[make("gameplay","Gameplay","Gameplay"),make("starting","Começando","Starting Soon","A live vai começar"),make("chatting","Conversando","Just Chatting","Conversando"),make("brb","Já volto","BRB","Já volto")];
+  let scenes=built, activeId=built[0].id, selected="game", drag=null;
+  try{
+    const data=JSON.parse(localStorage.getItem(storeKey)||"null");
+    if(Array.isArray(data?.scenes)){
+      const seen=new Set(),valid=[];
+      for(const item of data.scenes.slice(0,8)){
+        if(!item||typeof item.id!=="string"||!item.id||seen.has(item.id))continue;
+        const type=["Gameplay","Starting Soon","Just Chatting","BRB"].includes(item.type)?item.type:"Gameplay";
+        const s=make(item.id,String(item.name||"Cena").slice(0,36),type,String(item.text||"").slice(0,70));seen.add(s.id);
+        if(typeof item.image==="string"&&item.image.length<=199000&&/^[a-zA-Z0-9+/=]*$/.test(item.image))s.image=item.image;
+        for(const o of ["landscape","portrait"]){const incoming=item.layouts?.[o];if(incoming){for(const k of keys)s.layouts[o][k]=safeBox(incoming[k],s.layouts[o][k]);if(/^#[0-9a-f]{6}$/i.test(incoming.background))s.layouts[o].background=incoming.background;s.layouts[o].brightness=clamp(incoming.brightness??0,-40,40);s.layouts[o].contrast=clamp(incoming.contrast??100,50,150);s.layouts[o].saturation=clamp(incoming.saturation??100,0,200);s.layouts[o].mirror=incoming.mirror===true;}}
+        valid.push(s);
+      }
+      if(valid.length){scenes=valid;activeId=valid.some(s=>s.id===data.activeId)?data.activeId:valid[0].id;}
+    }
+  }catch{}
+  const current=()=>scenes.find(s=>s.id===activeId)||scenes[0];
+  const orientation=()=>$("liveOrientation").value==="portrait"?"portrait":"landscape";
+  const layout=()=>current().layouts[orientation()];
+  function save(){try{localStorage.setItem(storeKey,JSON.stringify({scenes,activeId}));return true;}catch{$("sceneStatus").textContent="Sem espaço para salvar todas as cenas; o layout atual ainda funciona nesta sessão.";return false;}}
+  const changed=()=>window.dispatchEvent(new Event("nex-scene-changed"));
+  const sourceNodes={};
+  for(const key of keys){
+    const node=document.createElement("div");node.className="scene-source "+key;node.dataset.source=key;node.tabIndex=0;node.setAttribute("role","button");node.setAttribute("aria-label","Editar "+key);
+    const body=document.createElement("span");body.className="scene-label";node.append(body);
+    const grip=document.createElement("span");grip.className="scene-resize";grip.setAttribute("aria-hidden","true");node.append(grip);canvas.append(node);sourceNodes[key]={node,body,grip};
+    node.addEventListener("pointerdown",e=>{
+      if(e.button!==0)return;e.preventDefault();select(key);const r=canvas.getBoundingClientRect(),b=layout()[key];if(r.width<=0||r.height<=0)return;
+      drag={id:e.pointerId,key,x:e.clientX,y:e.clientY,box:{...b},width:r.width,height:r.height,resize:e.target===grip,scene:activeId,orientation:orientation()};
+      node.setPointerCapture(e.pointerId);
+    });
+    node.addEventListener("pointermove",e=>{
+      if(!drag||drag.id!==e.pointerId||drag.scene!==activeId||drag.orientation!==orientation())return;
+      const dx=(e.clientX-drag.x)/drag.width*100,dy=(e.clientY-drag.y)/drag.height*100,b=drag.box;
+      layout()[key]=drag.resize?box(b.x,b.y,clamp(b.w+dx,5,100-b.x),clamp(b.h+dy,5,100-b.y),b.visible):box(clamp(b.x+dx,0,100-b.w),clamp(b.y+dy,0,100-b.h),b.w,b.h,b.visible);
+      place();inspector();
+    });
+    function release(e){if(drag?.id===e.pointerId){drag=null;save();$("sceneStatus").textContent="Layout editado. Toque em Aplicar cena para enviar à live.";}}
+    node.addEventListener("pointerup",release);node.addEventListener("pointercancel",release);node.addEventListener("lostpointercapture",release);node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(key);}});
+  }
+  function place(){
+    const l=layout();sourceNodes.game.node.style.filter="brightness("+(1+l.brightness/100)+") contrast("+l.contrast/100+") saturate("+l.saturation/100+")";sourceNodes.game.body.style.transform=l.mirror?"scaleX(-1)":"";canvas.classList.toggle("portrait",orientation()==="portrait");canvas.style.background=l.background;$("editorOrientation").textContent=orientation()==="portrait"?"9:16":"16:9";
+    for(const key of keys){const b=l[key],node=sourceNodes[key].node;node.hidden=!b.visible;node.classList.toggle("selected",key===selected);node.style.left=b.x+"%";node.style.top=b.y+"%";node.style.width=b.w+"%";node.style.height=b.h+"%";}
+  }
+  function content(){
+    const s=current();sourceNodes.game.body.textContent="▣ Tela / jogo";sourceNodes.camera.body.textContent=$("liveFacecam").checked||$("lanEnabled").checked?"Câmera / NEXLINK":"Câmera (desativada)";
+    sourceNodes.text.body.textContent=s.text||"Texto (vazio)";sourceNodes.image.body.replaceChildren();
+    if(s.image){const img=document.createElement("img");img.alt="Imagem da cena";img.src="data:image/"+(s.image.startsWith("UklGR")?"webp":"png")+";base64,"+s.image;sourceNodes.image.body.append(img);}else sourceNodes.image.body.textContent="Imagem (vazia)";
+    const b=sourceNodes.bongo.body;b.replaceChildren();const art=document.querySelector("#nexPetSprite .nex-bongo-art");if(art&&$("nexBongoLive").checked){b.append(art.cloneNode(true));}else b.textContent="NEX Bongo (desativado)";
+  }
+  function inspector(){const b=layout()[selected];picker.value=selected;$("sourceVisible").checked=b.visible;for(const [id,k] of [["sourceX","x"],["sourceY","y"],["sourceW","w"],["sourceH","h"]])$(id).value=Math.round(b[k]);$("sceneBackground").value=layout().background;$("gameFilters").hidden=selected!=="game";$("sceneBrightness").value=layout().brightness;$("sceneContrast").value=layout().contrast;$("sceneSaturation").value=layout().saturation;$("sceneMirror").checked=layout().mirror;}
+  function select(key){if(!keys.includes(key))return;selected=key;place();inspector();}
+  function updateList(){list.replaceChildren();for(const s of scenes){const o=document.createElement("option");o.value=s.id;o.textContent=s.name;list.append(o);}list.value=activeId;$("sceneAdd").disabled=scenes.length>=8;$("sceneDuplicate").disabled=scenes.length>=8;$("sceneDelete").disabled=scenes.length<=1;}
+  function show(){drag=null;updateList();$("sceneDisplayName").value=current().name;$("overlayText").value=current().text;$("overlayFile").value="";place();content();inspector();}
+  function activate(id,apply=true){if(!scenes.some(s=>s.id===id))return;activeId=id;show();save();if(apply)changed();}
+  function freshId(){return "scene-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);}
+  list.addEventListener("change",()=>activate(list.value));
+  $("sceneAdd").addEventListener("click",()=>{if(scenes.length>=8)return;const s=make(freshId(),"Cena "+(scenes.length+1),"Gameplay");scenes.push(s);activate(s.id);});
+  $("sceneDuplicate").addEventListener("click",()=>{if(scenes.length>=8)return;const s=JSON.parse(JSON.stringify(current()));s.id=freshId();s.name=(s.name+" cópia").slice(0,36);scenes.push(s);activate(s.id);});
+  $("sceneDelete").addEventListener("click",()=>{if(scenes.length<=1||!window.confirm("Excluir a cena selecionada?"))return;scenes=scenes.filter(s=>s.id!==activeId);activate(scenes[0].id);});
+  $("sceneDisplayName").addEventListener("change",()=>{current().name=$("sceneDisplayName").value.trim().slice(0,36)||"Cena";show();save();});
+  $("overlayText").addEventListener("input",()=>{current().text=$("overlayText").value.slice(0,70);content();save();});
+  picker.addEventListener("change",()=>select(picker.value));
+  $("sourceVisible").addEventListener("change",()=>{layout()[selected].visible=$("sourceVisible").checked;place();save();});
+  for(const [id,k] of [["sourceX","x"],["sourceY","y"],["sourceW","w"],["sourceH","h"]])$(id).addEventListener("change",()=>{
+    const b={...layout()[selected]};if(k==="x")b.x=clamp($(id).value,0,100-b.w);if(k==="y")b.y=clamp($(id).value,0,100-b.h);if(k==="w")b.w=clamp($(id).value,5,100-b.x);if(k==="h")b.h=clamp($(id).value,5,100-b.y);layout()[selected]=b;place();inspector();save();
+  });
+  $("sceneBackground").addEventListener("input",()=>{layout().background=$("sceneBackground").value;place();save();});
+  for(const [id,k] of [["sceneBrightness","brightness"],["sceneContrast","contrast"],["sceneSaturation","saturation"]])$(id).addEventListener("input",()=>{layout()[k]=Number($(id).value);place();save();});$("sceneMirror").addEventListener("change",()=>{layout().mirror=$("sceneMirror").checked;place();save();});
+  $("sourceReset").addEventListener("click",()=>{const d=defaults(current().type,orientation());layout()[selected]=d[selected];if(selected==="game"){for(const k of ["brightness","contrast","saturation","mirror"])layout()[k]=d[k];}place();inspector();save();});
+  $("sceneApply").addEventListener("click",()=>{save();changed();});
+  $("liveOrientation").addEventListener("change",()=>{place();inspector();});
+  function corner(key,value){const b=layout()[key];b.x=value.endsWith("left")?Math.min(3,100-b.w):Math.max(0,97-b.w);b.y=value.startsWith("top")?Math.min(3,100-b.h):Math.max(0,97-b.h);place();inspector();save();}
+  $("cameraCorner").addEventListener("change",()=>corner("camera",$("cameraCorner").value));
+  $("nexBongoCorner").addEventListener("change",()=>corner("bongo",$("nexBongoCorner").value));
+  for(const id of ["liveFacecam","lanEnabled","nexBongoLive"])$(id).addEventListener("change",content);
+  show();
+  return {current,layout,activateTemplate(type){const item=scenes.find(s=>s.type===type);if(item)activate(item.id);},preview:content,setImage(id,data){const s=scenes.find(x=>x.id===id);if(!s)return false;s.image=data;if(id===activeId)content();save();return true;},payload(){const s=current();return {scene:s.type,overlayText:s.text,overlayImage:s.image,layout:JSON.stringify({...layout(),name:s.name})};}};
+})();
+function setScene(type){nexSceneEditor.activateTemplate(type);}
+window.addEventListener("load",()=>nexSceneEditor.preview());
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
 // Native Android live studio: composition is encoded by RootEncoder.
 (() => {
   const el = id => document.getElementById(id);
   const button = el("startLive");
   const native = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
-  let pending = false, snapshot = null, mixerTimer, overlayImage = "", imageLoading = false;
+  let pending = false, snapshot = null, mixerTimer, imageLoading = false, previewPending = false;
   function composition(alert = "") {
-    return {scene:activeScene, facecam:el("liveFacecam").checked, overlayText:el("overlayText").value.trim(), overlayImage,
+    return {...nexSceneEditor.payload(),facecam:el("liveFacecam").checked,
       cameraCorner:el("cameraCorner").value,cameraRotation:Number(el("cameraRotation").value),bongo:el("nexBongoLive").checked,bongoCorner:el("nexBongoCorner").value,bongoSize:Number(el("nexPetSize").value),alert};
   }
   async function applyLayout(alert = "") {
     if (imageLoading) {el("sourceStatus").textContent="Aguarde o processamento da imagem.";return;}
     if (!snapshot?.live || !snapshot.busy || !native()) {
-      el("sourceStatus").textContent=alert ? "Inicie a live Android para exibir o alerta." : "Layout preparado para a próxima live Android.";return;
+      el("sourceStatus").textContent=alert ? "Inicie a live Android para exibir o alerta." : "Layout preparado para a próxima live Android.";if(!alert)el("sceneStatus").textContent="Cena preparada para a próxima live Android.";return;
     }
-    try { await native().setComposition(composition(alert)); el("sourceStatus").textContent=alert?"Alerta solicitado por 5 segundos.":"Layout enviado ao compositor Android."; }
+    try { await native().setComposition(composition(alert)); el("sourceStatus").textContent=alert?"Alerta solicitado por 5 segundos.":"Layout enviado ao compositor Android.";if(!alert)el("sceneStatus").textContent="Cena enviada ao compositor Android."; }
     catch(e) {el("sourceStatus").textContent=e.message||"Não foi possível aplicar o layout.";}
   }
   window.addEventListener("nex-scene-changed",()=>applyLayout());
-  window.addEventListener("nex-pet-layout-changed",()=>applyLayout());
+  window.addEventListener("nex-pet-layout-changed",()=>{nexSceneEditor.preview();applyLayout();});
   el("applyComposition").addEventListener("click",()=>applyLayout());
+  el("sceneSnapshot").addEventListener("click",async()=>{if(!native()||previewPending||!snapshot?.live||!snapshot.busy)return;previewPending=true;el("sceneSnapshot").disabled=true;try{const frame=await native().getScenePreview();if(!snapshot?.live||!snapshot.busy)return;el("sceneOutputImage").src="data:image/jpeg;base64,"+frame.jpeg;el("sceneOutput").hidden=false;}catch(e){el("sourceStatus").textContent=e.message||"Não foi possível capturar a prévia.";}finally{previewPending=false;el("sceneSnapshot").disabled=!(snapshot?.live&&snapshot.busy);}});
+  el("sceneSnapshotClose").addEventListener("click",()=>{el("sceneOutput").hidden=true;el("sceneOutputImage").removeAttribute("src");});
   el("showOverlayAlert").addEventListener("click",()=>{const msg=el("overlayAlert").value.trim(); if(msg)applyLayout(msg);else el("sourceStatus").textContent="Digite uma mensagem para o alerta.";});
-  el("clearOverlay").addEventListener("click",()=>{overlayImage="";el("overlayFile").value="";applyLayout();});
+  el("clearOverlay").addEventListener("click",()=>{nexSceneEditor.setImage(nexSceneEditor.current().id,"");el("overlayFile").value="";applyLayout();});
   el("overlayFile").addEventListener("change",async()=>{
-    const file=el("overlayFile").files[0]; if(!file)return;
+    const file=el("overlayFile").files[0]; if(!file||imageLoading)return;const sceneId=nexSceneEditor.current().id;
     if(file.size>10*1024*1024||!["image/png","image/jpeg","image/webp"].includes(file.type)){el("sourceStatus").textContent="Escolha uma imagem PNG, JPEG ou WebP de até 10 MB.";el("overlayFile").value="";return;}
     imageLoading=true;const url=URL.createObjectURL(file);
     try{
@@ -127,7 +210,7 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
       let data=canvas.toDataURL("image/png").split(",")[1];
       if(data.length>199000)data=canvas.toDataURL("image/webp",0.72).split(",")[1];
       if(data.length>199000)throw new Error("Imagem muito detalhada. Escolha uma imagem menor.");
-      overlayImage=data;el("sourceStatus").textContent="Imagem preparada. Toque em Aplicar layout.";
+      if(nexSceneEditor.setImage(sceneId,data))el("sourceStatus").textContent="Imagem preparada. Toque em Aplicar cena.";
     }catch(e){el("sourceStatus").textContent=e.message||"Imagem inválida.";el("overlayFile").value="";}
     finally{URL.revokeObjectURL(url);imageLoading=false;}
   });
@@ -135,6 +218,7 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
   function render(status) {
     snapshot = status;
     const liveBusy = status.busy && status.live;
+    el("sceneSnapshot").disabled=!liveBusy||previewPending;if(!liveBusy){el("sceneOutput").hidden=true;el("sceneOutputImage").removeAttribute("src");}
     const display = {idle:"OFFLINE",starting:"PREPARANDO",connecting:"CONECTANDO",connected:"AO VIVO",reconnecting:"RECONECTANDO",saving:"SALVANDO",recording:"GRAVANDO",error:"ERRO"};
     el("liveState").textContent = status.live ? (display[status.state] || status.state) : (status.busy ? "GRAVAÇÃO ATIVA" : "OFFLINE");
     button.textContent = liveBusy ? "Parar transmissão" : "Iniciar transmissão";

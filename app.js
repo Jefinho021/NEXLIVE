@@ -970,14 +970,14 @@ function nexLocalAnswer(question, context = {}) {
 // NEXPIX: isolated Pagnovo Sandbox client. The API key is exclusively server-side.
 (() => {
   const el = id => document.getElementById(id);
-  const create = el("pagnovoCreate"), check = el("pagnovoCheck"), fresh = el("pagnovoNew"), balance = el("pagnovoBalance");
+  const create = el("pagnovoCreate"), check = el("pagnovoCheck"), fresh = el("pagnovoNew"), balance = el("pagnovoBalance"), diagnose = el("pagnovoDiagnose");
   if (!create || !check || !fresh || !balance) return;
   const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) : "—";
   let requestId = null, busy = false, generation = 0;
   const status = el("pagnovoStatus");
   function setBusy(value) {
     busy = value; create.disabled = value || !!requestId; check.disabled = value || !requestId;
-    fresh.disabled = value || !requestId; balance.disabled = value; el("pagnovoAmount").disabled = value || !!requestId;
+    fresh.disabled = value || !requestId; balance.disabled = value; if(diagnose)diagnose.disabled=value; el("pagnovoAmount").disabled = value || !!requestId;
   }
   async function call(action, data = {}) {
     const config = window.NEXLIVE_AUTH_CONFIG || {};
@@ -992,7 +992,7 @@ function nexLocalAnswer(question, context = {}) {
         body:JSON.stringify({action,...data})
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || (response.status===404?"Função NEXPIX ainda não publicada no Supabase.":"Servidor Pagnovo de teste indisponível."));
+      if (!response.ok) {const error=new Error(result.error || (response.status===404?"Registro de teste não encontrado.":"Servidor Pagnovo de teste indisponível."));error.code=result.code;error.traceId=result.traceId;error.http=response.status;throw error;}
       if (result.environment !== "SANDBOX") throw new Error("Resposta recusada: o ambiente não é de teste.");
       return result;
     } finally { clearTimeout(timeout); }
@@ -1035,7 +1035,7 @@ function nexLocalAnswer(question, context = {}) {
     if(!crypto.randomUUID) {status.textContent="Este aparelho não oferece a geração segura de identificadores.";return;}
     requestId=crypto.randomUUID(); const gen=generation;setBusy(true);clearPayment();status.textContent="Criando cobrança no Sandbox...";
     try {const result=await call("create",{requestId,amount});if(gen===generation) render(result);}
-    catch(e){if(gen===generation) status.textContent=e.message+" Consulte o status antes de repetir.";}
+    catch(e){if(gen===generation){status.textContent=e.message+(e.code==="PIX_UNAVAILABLE"?" Nenhuma cobrança foi criada; não repita até a habilitação.":" Consulte o status antes de repetir.");if(e.code==="PIX_UNAVAILABLE")el("pagnovoSupport").hidden=false;}}
     finally{if(gen===generation)setBusy(false);}
   });
   check.addEventListener("click",async()=>{
@@ -1046,13 +1046,14 @@ function nexLocalAnswer(question, context = {}) {
   });
   fresh.addEventListener("click",()=>{if(busy)return;requestId=null;clearPayment();status.textContent="Novo teste preparado. A cobrança anterior não foi cancelada.";setBusy(false);});
   balance.addEventListener("click",async()=>{if(busy)return;const gen=generation;setBusy(true);await refreshBalance();if(gen===generation)setBusy(false);});
+  diagnose?.addEventListener("click",async()=>{if(busy)return;const gen=generation;setBusy(true);el("pagnovoSetupStatus").textContent="Verificando cadastro Sandbox...";try{const result=await call("diagnose");if(gen!==generation)return;const labels={APPROVED:"Aprovada",PENDING:"Pendente",IN_REVIEW:"Em análise",REJECTED:"Recusada",BLOCKED:"Bloqueada"};el("pagnovoSetupStatus").textContent="Subconta: "+(labels[result.sellerStatus]||"Desconhecida")+". A aprovação do cadastro não garante a habilitação do Pix; a emissão precisa ser confirmada pelo provedor.";await refreshBalance();}catch(e){if(gen===generation)el("pagnovoSetupStatus").textContent=e.message;}finally{if(gen===generation)setBusy(false);}});
   el("pagnovoCopy").addEventListener("click",async()=>{
     const field=el("pagnovoCode");
     try{await navigator.clipboard.writeText(field.value);status.textContent="Código de teste copiado. Não use para pagamento real.";}
     catch{field.focus();field.select();status.textContent="Selecione e copie o código de teste manualmente.";}
   });
   el("authLogout")?.addEventListener("click",()=>{
-    generation++;requestId=null;clearPayment();el("pagnovoAvailable").textContent="—";el("pagnovoPending").textContent="—";el("pagnovoBalanceStatus").textContent="";status.textContent="Entre novamente para acessar o Sandbox.";setBusy(false);
+    generation++;requestId=null;clearPayment();el("pagnovoAvailable").textContent="—";el("pagnovoPending").textContent="—";el("pagnovoBalanceStatus").textContent="";el("pagnovoSetupStatus").textContent="";el("pagnovoSupport").hidden=true;status.textContent="Entre novamente para acessar o Sandbox.";setBusy(false);
   });
   setBusy(false);
 })();

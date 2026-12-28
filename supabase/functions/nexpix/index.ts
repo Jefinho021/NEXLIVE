@@ -9,7 +9,7 @@ const cors = {
 };
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: cors });
 class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code: string | null = null, public traceId: string | null = null) { super(message); }
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const amountValid = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 10000;
@@ -48,13 +48,18 @@ async function provider(key: string, path: string, body?: Record<string, unknown
     signal: AbortSignal.timeout(10000),
     redirect: "error",
   });
-  const data = await response.json().catch(() => null);
+  const raw = await response.text();
+  let data: any = null; try { data = JSON.parse(raw); } catch { /* provider can return non-JSON errors */ }
+  const trace = response.headers.get("x-trace-id") || "";
+  const traceId = /^[a-z0-9-]{6,80}$/i.test(trace) ? trace : null;
+  const suffix = traceId ? " Protocolo Pagnovo: " + traceId + "." : "";
   if (response.status === 404) throw new HttpError(404, "Registro de teste não encontrado.");
   if (!response.ok || !data || typeof data !== "object") {
-    const detail = data?.code;
+    const detail = typeof data?.code === "string" && /^[A-Z_]{3,60}$/.test(data.code) ? data.code : null;
     const phase = body ? "criação" : path.includes("/balance") ? "saldo" : "consulta";
     // Identify validation fields without returning provider messages, credentials or personal data.
-    const indicators = [data?.message, data?.errors, data?.code, data?.error, data?.details, data?.detail].map(item => JSON.stringify(item) || "").join(" ").toLowerCase();
+    const indicators = [data?.message, data?.errors, data?.code, data?.error, data?.details, data?.detail, typeof data === "string" ? data : null, data === null ? raw.slice(0,4000) : null].map(item => JSON.stringify(item) || "").join(" ").toLowerCase();
+    const pixUnavailable = /pix/.test(indicators) && /indispon[ií]vel|not available|unavailable|not enabled|disabled|n[aã]o habilitad/.test(indicators) && /conta|account|suporte|support/.test(indicators);
     const fields = [
       ["cpf", /cpf|responsibledocument|documento|document/],
       ["e-mail", /email|e-mail/],
@@ -62,19 +67,27 @@ async function provider(key: string, path: string, body?: Record<string, unknown
       ["valor", /amount|valor/],
       ["subconta", /sub.?account|subconta/],
       ["referência", /externalid|external_id/],
+      ["método de pagamento", /paymentmethod|payment method|pix|método de pagamento/],
+      ["limite", /limit|limite/],
     ].filter(([, pattern]) => (pattern as RegExp).test(indicators)).map(([label]) => label);
-    console.warn("NEXPIX_SANDBOX_PROVIDER", JSON.stringify({ phase, status: response.status, fields }));
-    if (detail === "SUB_ACCOUNT_NOT_APPROVED") throw new HttpError(409, "A subconta de teste ainda não foi aprovada.");
-    if (detail === "SUB_ACCOUNTS_NOT_ENABLED") throw new HttpError(409, "Ative Subcontas no ambiente de teste Pagnovo.");
-    if (response.status === 401 || response.status === 403) throw new HttpError(503, "Verifique as permissões da chave de teste no Pagnovo.");
+    console.warn("NEXPIX_SANDBOX_PROVIDER", JSON.stringify({ phase, status: response.status, code: detail, fields, traceId, pixUnavailable }));
+    if (pixUnavailable) throw new HttpError(409, "A Pagnovo informou que o Pix está indisponível para esta conta. Solicite a habilitação do Pix Sandbox ao suporte da Pagnovo." + suffix, "PIX_UNAVAILABLE", traceId);
+    if (detail === "SUB_ACCOUNT_NOT_APPROVED") throw new HttpError(409, "A subconta de teste ainda não foi aprovada." + suffix, detail, traceId);
+    if (detail === "SUB_ACCOUNTS_NOT_ENABLED") throw new HttpError(409, "Ative Subcontas no ambiente de teste Pagnovo." + suffix, detail, traceId);
+    if (response.status === 401 || response.status === 403) throw new HttpError(503, "Verifique as permissões da chave de teste no Pagnovo." + suffix, detail, traceId);
     if (response.status === 400 || response.status === 422) {
-      throw new HttpError(400, "Pagnovo recusou a " + phase + " de teste (HTTP " + response.status + ")." + (fields.length ? " Verifique: " + fields.join(", ") + "." : " Verifique os dados do teste no painel."));
+      throw new HttpError(400, "Pagnovo recusou a " + phase + " de teste (HTTP " + response.status + ")." + (fields.length ? " Verifique: " + fields.join(", ") + "." : " Verifique os dados do teste no painel.") + suffix, detail || "PROVIDER_VALIDATION", traceId);
     }
-    if (response.status === 409) throw new HttpError(409, "Pagnovo informou conflito na " + phase + " (409). Consulte a cobrança antes de repetir.");
+    if (response.status === 409) throw new HttpError(409, "Pagnovo informou conflito na " + phase + " (409). Consulte a cobrança antes de repetir." + suffix, detail || "CONFLICT", traceId);
     if (response.status === 429) throw new HttpError(429, "Pagnovo limitou as solicitações. Aguarde e consulte antes de repetir.");
-    throw new HttpError(502, "Pagnovo não confirmou a " + phase + " de teste (HTTP " + response.status + "). Consulte novamente antes de criar outra.");
+    throw new HttpError(502, "Pagnovo não confirmou a " + phase + " de teste (HTTP " + response.status + "). Consulte novamente antes de criar outra." + suffix, detail, traceId);
   }
   return data;
+}
+async function sellerStatus(key: string, subAccountId: string) {
+  const seller = await provider(key, "/v2/sub-accounts/" + subAccountId);
+  if (seller.id !== subAccountId || !["PENDING","IN_REVIEW","APPROVED","REJECTED","BLOCKED"].includes(seller.status)) throw new HttpError(502,"Resposta de cadastro inválida.");
+  return {status:seller.status,missingCount:Array.isArray(seller.missing) ? seller.missing.length : null};
 }
 async function safeTransaction(data: Record<string, unknown>, requestId: string, subAccountId: string, expected?: number) {
   const externalId = "nex-test-" + requestId;
@@ -109,6 +122,10 @@ Deno.serve(async (req) => {
     let body;
     try { body = JSON.parse(raw); } catch { throw new HttpError(400, "Solicitação inválida."); }
     if (!body || typeof body !== "object") throw new HttpError(400, "Solicitação inválida.");
+    if (body.action === "diagnose") {
+      const seller = await sellerStatus(key, subAccountId);
+      return json({environment:"SANDBOX", sellerStatus:seller.status, missingCount:seller.missingCount, pixAvailability:"UNVERIFIED"});
+    }
     if (body.action === "balance") {
       const data = await provider(key, "/v2/sub-accounts/" + subAccountId + "/balance");
       if (data.id !== subAccountId || data.currency !== "BRL" || cents(data.available) === null || cents(data.pending) === null) throw new HttpError(502, "Resposta de saldo inválida.");
@@ -134,9 +151,11 @@ Deno.serve(async (req) => {
       try { result = await provider(key, path); }
       catch (e) { if (!(e instanceof HttpError) || e.status !== 404) throw e; }
       if (!result) {
+        const seller = await sellerStatus(key, subAccountId);
+        if(seller.status !== "APPROVED") throw new HttpError(409,"A subconta precisa estar aprovada para criar um Pix de teste.", "SUB_ACCOUNT_NOT_APPROVED");
         const payer = configuredJson("PAGNOVO_TEST_PAYER");
         if (!payer || typeof payer.name !== "string" || typeof payer.email !== "string" ||
-            !/^\d{11}$/.test(String(payer.cpf)) || !/^\d{10,13}$/.test(String(payer.phone))) {
+            !/^\d{11}$/.test(String(payer.cpf)) || !/^\d{8,12}$/.test(String(payer.phone))) {
           throw new HttpError(503, "Configure os dados fictícios do comprador de teste no servidor.");
         }
         // Migrate only the exact legacy synthetic payer to its valid check digits.
@@ -153,16 +172,15 @@ Deno.serve(async (req) => {
           throw new HttpError(503, "Os dados fictícios do comprador precisam de um CPF de teste com dígitos verificadores válidos.");
         }
         result = await provider(key, "/transactions/v2/purchase", {
-          subAccountId, name: payer.name, email: payer.email, cpf: payerCpf, phone: String(payer.phone),
+          subAccountId, name: payer.name.trim(), email: payer.email.trim(), cpf: payerCpf, phone: String(payer.phone),
           amount, currency: "BRL", paymentMethod: "PIX", description: "NEXPIX - TESTE SEM VALOR REAL",
-          responsibleDocument: payerCpf, responsibleExternalId: "nexpix-sandbox-buyer", externalId,
-          restrictPayerDocument: true,
+          responsibleDocument: payerCpf, responsibleExternalId: userId, externalId,
         });
       }
       return json({ environment: "SANDBOX", transaction: await safeTransaction(result, requestId, subAccountId, amount) });
     } finally { inflight.delete(lock); }
   } catch (error) {
-    if (error instanceof HttpError) return json({ error: error.message }, error.status);
+    if (error instanceof HttpError) return json({ error: error.message, code: error.code, traceId: error.traceId }, error.status);
     return json({ error: "Serviço de teste indisponível. Consulte novamente antes de criar outra cobrança." }, 502);
   }
 });

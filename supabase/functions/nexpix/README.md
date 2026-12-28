@@ -11,8 +11,12 @@ Esta integração é **somente de teste**. Rejeita chaves que não começam com 
    - `PAGNOVO_TEST_SELLERS`: objeto JSON, mapeando o UUID autenticado do usuário NEXLIVE ao UUID da subconta **sandbox** correspondente, por exemplo `{"<uuid-user>":"<uuid-subconta-teste>"}`. Use IDs reais de teste.
    - `PAGNOVO_TEST_PAYER`: objeto JSON de comprador fictício aceito no Sandbox: `{"name":"Comprador de Teste","email":"teste@example.com","cpf":"<cpf de teste válido>","phone":"<telefone fictício de teste>"}`. Não use CPF ou telefone de uma pessoa real.
 4. Publique a função `nexpix` no projeto Supabase. O JWT é validado no servidor mediante consulta a Supabase Auth, mesmo com a verificação do gateway desabilitada.
-5. Entre no NEXLIVE com a conta vinculada, abra NEXPIX, gere uma cobrança de teste de R$ 10,00. Copie o BR Code ou confira o QR. **Não pague com dinheiro real.** Use o simulador Pagnovo Sandbox e consulte a cobrança e o saldo pelo app.
+5. Entre no NEXLIVE com a conta vinculada, abra NEXPIX, verifique a integração e gere uma cobrança de teste de R$ 2,50. Copie o BR Code ou confira o QR. **Não pague com dinheiro real.** Use o simulador Pagnovo Sandbox e consulte a cobrança e o saldo pelo app.
 6. Teste retorno aprovado, recusado e estornado no painel. O saldo exibido é consultado no Pagnovo, não calculado pelo cliente. Não há integração de webhook nesta fase: a consulta é sob demanda.
+
+## Diagnóstico de indisponibilidade do Pix
+
+O teste de 28/12/2026 comprovou que a subconta estava `APPROVED`, mas a Pagnovo recusou uma cobrança de R$ 2,50 fictícios com HTTP 400 e indicou indisponibilidade de Pix para a conta e contato com suporte. A função identifica essa recusa e mostra o identificador de diagnóstico `x-trace-id` sem expor dados do pagador nem a chave. Uma subconta aprovada e saldo consultável não garantem a disponibilidade do Pix. Não tente contornar o bloqueio usando outra conta ou chave de produção.
 
 ## Antes de liberar dinheiro real
 

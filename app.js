@@ -549,3 +549,33 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
   });
   render();
 })();
+
+// NEX AI — chamada ao endpoint seguro do Supabase (a chave da OpenAI fica somente no servidor).
+(() => {
+  const ask = document.getElementById("nexAiAsk");
+  const prompt = document.getElementById("nexAiPrompt");
+  const output = document.getElementById("aiResult");
+  if (!ask || !prompt || !output) return;
+  const projectUrl = "https://aanvpmywpbcobcdixggi.supabase.co";
+  const publishableKey = "sb_publishable_88ALYbwS37zhsyosuF8VNw_W1mMW_am";
+  ask.addEventListener("click", async () => {
+    const question = prompt.value.trim();
+    if (!question) { output.textContent = "Escreva uma pergunta para a NEX AI."; return; }
+    ask.disabled = true;
+    output.textContent = "NEX AI está pensando…";
+    try {
+      const response = await fetch(projectUrl + "/functions/v1/nex-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": publishableKey, "Authorization": "Bearer " + publishableKey },
+        body: JSON.stringify({ message: question })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || data.message || "Não foi possível falar com a NEX AI.");
+      output.textContent = data.reply || "A NEX AI não retornou uma resposta.";
+    } catch (error) {
+      output.textContent = error.message.includes("Failed to fetch")
+        ? "A NEX AI ainda não está publicada. Configure a função e a chave secreta no Supabase para ativá-la."
+        : error.message;
+    } finally { ask.disabled = false; }
+  });
+})();

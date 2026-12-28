@@ -92,3 +92,6 @@ A versão PWA instala a interface e mantém os arquivos públicos em cache. Ela 
 - Mixer da gravação Android compartilhado com o mixer de live. No navegador, duas fontes de áudio autorizadas são mescladas em uma pista quando possível; sem autorização, o painel avisa o que está indisponível.
 - Otimização: uma única consulta de status ao plugin, sem consultas recorrentes em segundo plano; menos redimensionamentos do canvas NEXLINK; menos gravações síncronas da configuração de cenas; cache PWA versionado e restrito aos arquivos públicos. A economia real varia por aparelho.
 - RTMP, câmera física, áudio interno, NEXLINK e desempenho em jogo ainda exigem testes em Android real e destinos autorizados. Nenhuma alteração na integração financeira ou nas taxas nesta atualização.
+
+## Áreas do estúdio
+O menu possui nove áreas independentes: Gravação (incluindo biblioteca), Lives (RTMP/RTMPS, multistream e iniciar/parar), NEXPIX, Cenas (layout, fontes, facecam, overlays e alertas), NEXLINK (Wi-Fi e WebRTC), Áudio e monitor (mixer e telemetria), Chat, NEX PET e NEX AI. A navegação conserva os elementos da interface no DOM, sem reiniciar uma gravação ou live ao trocar de área. Os atalhos interligam os controles relacionados. O cabeçalho tem o atalho Áreas para voltar rapidamente ao menu.

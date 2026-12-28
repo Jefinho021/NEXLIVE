@@ -284,6 +284,9 @@ const nexNativeStatus=(()=>{
     if(status.scene && status.live && status.busy) el("sceneStatus").textContent="Cena no compositor: "+status.scene;
     if (status.live || status.busy || status.state === "error") el("liveDetails").textContent = status.message || "";
     else if (!pending) el("liveDetails").textContent = "Aguardando início da transmissão.";
+    for(const [target,source] of [["liveQuickState","liveState"],["liveQuickDetails","liveDetails"]]){
+      if(el(target).textContent!==el(source).textContent)el(target).textContent=el(source).textContent;
+    }
   }
   const refresh = nexNativeStatus.refresh;
   function endpoint() {
@@ -307,7 +310,7 @@ const nexNativeStatus=(()=>{
 
   button.addEventListener("click", async () => {
     if (pending) return;
-    if (!native()) { el("liveDetails").textContent = "Use o APK Android para iniciar a transmissão nativa."; return; }
+    if (!native()) { el("liveDetails").textContent = el("liveQuickDetails").textContent = "Use o APK Android para iniciar a transmissão nativa."; return; }
     pending = true; button.disabled = true;
     try {
       const current = await native().getCaptureStatus();
@@ -538,22 +541,39 @@ const nexNativeStatus=(()=>{
   });
 })();
 
-// Navegação das três áreas principais
-document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("click", () => {
-  document.querySelectorAll(".main-tab").forEach(item => {
-    item.classList.remove("active");
-    item.setAttribute("aria-selected","false");
+// Navegação das áreas: os elementos permanecem no DOM, preservando sessões, cenas e formulários.
+const nexAreas = (() => {
+  const tabs = [...document.querySelectorAll(".main-tab")];
+  const panels = [...document.querySelectorAll(".tab-panel")];
+  function activate(id, {focus=false,scroll=false,focusTarget=null}={}) {
+    const next=tabs.find(tab=>tab.dataset.tab===id),panel=panels.find(item=>item.id===id);
+    if(!next||!panel)return false;
+    for (const tab of tabs) {
+      const active=tab===next;
+      tab.classList.toggle("active",active);
+      tab.setAttribute("aria-selected",String(active));
+      tab.tabIndex=active?0:-1;
+    }
+    for(const item of panels){const active=item===panel;item.hidden=!active;item.classList.toggle("active",active);}
+    if(focus)next.focus({preventScroll:true});
+    if(scroll){
+      const target=focusTarget&&panel.querySelector(focusTarget)||panel;
+      target.scrollIntoView({behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+    }
+    return true;
+  }
+  tabs.forEach((tab,index)=>{
+    tab.addEventListener("click",()=>activate(tab.dataset.tab));
+    tab.addEventListener("keydown",event=>{
+      let i;
+      if(event.key==="ArrowRight"||event.key==="ArrowDown")i=(index+1)%tabs.length;
+      else if(event.key==="ArrowLeft"||event.key==="ArrowUp")i=(index+tabs.length-1)%tabs.length;
+      else if(event.key==="Home")i=0;else if(event.key==="End")i=tabs.length-1;else return;
+      event.preventDefault();activate(tabs[i].dataset.tab,{focus:true});
+    });
   });
-  document.querySelectorAll(".tab-panel").forEach(panel => {
-    panel.classList.remove("active");
-    panel.hidden = true;
-  });
-  tab.classList.add("active");
-  tab.setAttribute("aria-selected","true");
-  const panel = document.getElementById(tab.dataset.tab);
-  panel.hidden = false;
-  panel.classList.add("active");
-}));
+  return {activate};
+})();
 
 
 // NEXLINK native Wi-Fi guest: video frames only, encrypted in the Android plugin.
@@ -771,16 +791,10 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
 })();
 
 
-// Atalhos da tela inicial: abrem a área correspondente sem duplicar a lógica das abas.
+// Atalhos do início e dos painéis abrem a área sem reiniciar qualquer sessão.
 document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventListener("click", () => {
-  const tab = document.querySelector('.main-tab[data-tab="' + button.dataset.openTab + '"]');
-  if (tab) tab.click();
-  const target = button.dataset.focus === "nexlink"
-    ? document.querySelector(".pair-panel")
-    : button.dataset.focus === "multistream"
-      ? document.querySelector(".destinations-panel")
-      : document.getElementById(button.dataset.openTab);
-  if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  nexAreas.activate(button.dataset.openTab,{scroll:true,
+    focusTarget:button.dataset.focus==="multistream"?".destinations-panel":null});
 }));
 
 

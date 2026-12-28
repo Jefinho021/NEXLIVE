@@ -220,19 +220,23 @@ fs.writeFileSync(manifestPath, manifest);
 const rootGradlePath = path.join(root, 'android/build.gradle');
 let rootGradle = fs.readFileSync(rootGradlePath, 'utf8');
 if (!rootGradle.includes('https://jitpack.io')) {
-  rootGradle = rootGradle.replace(
-    /allprojects\s*\\{\s*repositories\s*\\{/,
+  const updatedRootGradle = rootGradle.replace(
+    /allprojects\s*\{\s*repositories\s*\{/,
     match => match + "\n        maven { url 'https://jitpack.io' }"
   );
+  if (updatedRootGradle === rootGradle) throw new Error('Bloco allprojects.repositories não encontrado em android/build.gradle');
+  rootGradle = updatedRootGradle;
   fs.writeFileSync(rootGradlePath, rootGradle);
 }
 const appGradlePath = path.join(root, 'android/app/build.gradle');
 let appGradle = fs.readFileSync(appGradlePath, 'utf8');
 if (!appGradle.includes('com.github.pedroSG94.RootEncoder:library')) {
-  appGradle = appGradle.replace(
-    /dependencies\s*\\{/,
+  const updatedAppGradle = appGradle.replace(
+    /dependencies\s*\{/,
     match => match + "\n    implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'"
   );
+  if (updatedAppGradle === appGradle) throw new Error('Bloco dependencies não encontrado em android/app/build.gradle');
+  appGradle = updatedAppGradle;
   fs.writeFileSync(appGradlePath, appGradle);
 }
 

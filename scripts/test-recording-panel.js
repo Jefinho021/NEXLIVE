@@ -22,3 +22,9 @@ assert.ok(replay.includes("SEEK_TO_PREVIOUS_SYNC")&&replay.includes("writeSample
 assert.ok(panel.includes("Desbloquear")&&panel.includes("Ocultar")&&panel.includes("Fechar desenho"));
 assert.ok(html.includes("Arte oficial ainda não integrada"));
 console.log("PASS: opções de gravação, autorização, painel conectado ao serviço, remux de replay e identificação do mascote.");
+
+assert.ok(app.includes('document.addEventListener("visibilitychange",syncOverlay)'));
+assert.ok(app.includes('floating.checked=localStorage.getItem(panelChoice)!=="off"'));
+assert.ok(!app.includes('s.busy&&!s.live&&s.panelAvailable&&'));
+assert.ok(service.includes("!s.panelReady()||!android.provider.Settings.canDrawOverlays(s)"));
+assert.ok(service.includes("s.overlayRequested=true;"));

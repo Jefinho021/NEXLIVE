@@ -64,29 +64,20 @@ $("checkStream").addEventListener("click",()=>{
   window.nexExtraEndpoints=()=>custom.map(x=>x.url.replace(/\/+$/,"")+"/"+x.key.replace(/^\/+/,""));
   updateSummary();
 })();
-// 2% on every new donation; split using integer cents and round to the nearest cent.
-function nexPixSplit(value) {
-  const cents = Math.round(value * 100);
-  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
-  const feeCents = Math.round(cents * 2 / 100);
-  return { amount: cents / 100, fee: feeCents / 100, net: (cents - feeCents) / 100 };
+// NEXPIX: integer cents, strict decimal input, 2% on every amount.
+function nexPixCents(value, max=1000000) {
+  const match=String(value).trim().match(/^(\d{1,7})(?:[.,](\d{1,2}))?$/);
+  if(!match) return null;
+  const amount=Number(match[1])*100+Number((match[2]||"").padEnd(2,"0"));
+  return Number.isSafeInteger(amount)&&amount>0&&amount<=max?amount:null;
 }
-$("simulate").addEventListener("click", () => {
-  const split = nexPixSplit(Number($("donation").value));
-  if (!split) {
-    $("donationResult").textContent = "Digite um valor maior que zero.";
-    return;
-  }
-  const {amount, fee, net:streamerNet} = split;
-  const money = value => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  $("donationResult").textContent = "Simulação: apoio de " + money(amount) +
-    " · streamer: " + money(streamerNet) + " · NEXLIVE: " + money(fee) +
-    ". Nenhum dinheiro foi movimentado.";
-  const breakdown = $("feeBreakdown");
-  if (breakdown) breakdown.textContent = "De " + money(amount) + ": streamer " + money(streamerNet) +
-    " · margem bruta prevista NEXLIVE " + money(fee) + ". A tarifa do provedor ainda precisa ser descontada/negociada.";
-});
-
+function nexPixSplit(value) {
+  const cents=nexPixCents(value);
+  if(cents===null)return null;
+  const feeCents=Math.floor((cents*2+50)/100);
+  return {amount:cents,fee:feeCents,net:cents-feeCents};
+}
+const nexPixMoney=cents=>Number.isSafeInteger(cents)?(cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):"—";
 // Visual scene editor: independent portrait/landscape layouts, percent-based geometry.
 const nexSceneEditor = (() => {
   const $ = id=>document.getElementById(id), keys=["game","image","text","camera","bongo"], storeKey="nexlive.scenes.v1";
@@ -1062,46 +1053,59 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
 // O cache guarda apenas arquivos públicos da interface; nunca chaves, senhas ou dados financeiros.
 
 
-// NEXPIX carteira de demonstração: registra apenas simulações locais, sem criar cobranças.
+// NEXPIX local simulation: integer-cent ledger, no payment credentials.
 (() => {
-  const amountInput = document.getElementById("donation");
-  const simulateButton = document.getElementById("simulate");
-  const available = document.getElementById("walletAvailable");
-  const pending = document.getElementById("walletPending");
-  const list = document.getElementById("demoLedgerList");
-  const clear = document.getElementById("clearDemoWallet");
-  if (!amountInput || !simulateButton || !available || !list) return;
-  const KEY = "nexlive.demoWallet.v1";
-  const money = value => Number(value || 0).toLocaleString("pt-BR", {style:"currency",currency:"BRL"});
-  let entries = [];
-  try { const saved = JSON.parse(localStorage.getItem(KEY) || "[]"); if (Array.isArray(saved)) entries = saved.slice(0,50); } catch {}
-  function render() {
-    const total = entries.reduce((sum, item) => sum + Number(item.net || 0), 0);
-    available.textContent = money(total);
-    if (pending) pending.textContent = money(0);
-    list.replaceChildren();
-    if (!entries.length) {
-      const empty = document.createElement("span"); empty.className = "muted"; empty.textContent = "Nenhum apoio simulado ainda."; list.append(empty); return;
+  const amountInput=$("donation"),simulateButton=$("simulate"),available=$("walletAvailable"),list=$("demoLedgerList");
+  const withdraw=$("withdrawRequest"),withdrawAmount=$("demoWithdrawAmount"),note=$("demoWithdrawStatus");
+  if(!amountInput||!simulateButton||!available||!list)return;
+  const KEY="nexlive.demoWallet.v2",OLD="nexlive.demoWallet.v1",MAX=200,money=nexPixMoney;
+  const valid=e=>e&&["credit","withdraw"].includes(e.type)&&Number.isSafeInteger(e.net)&&e.net>=0&&e.net<=1000000&&typeof e.when==="string"&&e.when.length<80;
+  let entries=[];
+  try {
+    const raw=localStorage.getItem(KEY);
+    if(raw!==null){const saved=JSON.parse(raw);if(Array.isArray(saved)&&saved.length<=MAX&&saved.every(valid))entries=saved;}
+    else {
+      const old=JSON.parse(localStorage.getItem(OLD)||"[]");
+      if(Array.isArray(old))entries=old.slice(0,50).map(e=>({type:"credit",net:Math.round(Number(e.net)*100),rate:e.rate,when:e.when})).filter(valid);
     }
-    entries.forEach(item => {
-      const row = document.createElement("div"); row.className = "demo-ledger-row";
-      const label = document.createElement("span"); label.textContent = item.when + (item.rate === 2 ? " · Apoio de teste (2%)" : " · Apoio de teste anterior");
-      const value = document.createElement("strong"); value.textContent = "+" + money(item.net);
-      row.append(label, value); list.append(row);
-    });
+  }catch{}
+  const total=()=>entries.reduce((sum,e)=>sum+(e.type==="withdraw"?-e.net:e.net),0);
+  function save(next){
+    try{localStorage.setItem(KEY,JSON.stringify(next));entries=next;return true;}
+    catch{note.textContent="Não foi possível salvar a simulação neste aparelho.";return false;}
   }
-  simulateButton.addEventListener("click", () => {
-    const split = nexPixSplit(Number(amountInput.value));
-    if (!split) return;
-    entries.unshift({net:split.net, rate:2, when:new Date().toLocaleString("pt-BR")});
-    entries = entries.slice(0,50);
-    try { localStorage.setItem(KEY, JSON.stringify(entries)); } catch {}
+  function render(){
+    available.textContent=money(total());$("walletPending").textContent=money(0);
+    withdraw.disabled=total()<=0||entries.length>=MAX;simulateButton.disabled=entries.length>=MAX;
+    list.replaceChildren();
+    if(!entries.length){list.textContent="Nenhuma movimentação simulada.";return;}
+    for(const e of entries){
+      const row=document.createElement("div");row.className="demo-ledger-row";
+      const label=document.createElement("span");label.textContent=e.when+" · "+(e.type==="withdraw"?"Saque simulado":e.rate===2?"Apoio simulado · 2%":"Apoio anterior");
+      const value=document.createElement("strong");value.textContent=(e.type==="withdraw"?"−":"+")+money(e.net);
+      row.append(label,value);list.append(row);
+    }
+  }
+  simulateButton.addEventListener("click",()=>{
+    const split=nexPixSplit(amountInput.value),out=$("donationResult");
+    if(!split){out.textContent="Informe um valor de R$ 0,01 a R$ 10.000,00 com até dois decimais.";return;}
+    if(entries.length>=MAX)return;
+    if(!save([{type:"credit",net:split.net,rate:2,when:new Date().toLocaleString("pt-BR")},...entries])){out.textContent="A simulação não foi salva.";return;}
+    out.textContent="Simulação: "+money(split.amount)+" · streamer "+money(split.net)+" · taxa "+money(split.fee)+". Nenhum dinheiro movimentado.";
+    $("feeBreakdown").textContent="De "+money(split.amount)+": repasse previsto "+money(split.net)+" · taxa bruta "+money(split.fee)+". O custo do provedor pode alterar o resultado. Arredondamento em centavos.";
     render();
   });
-  clear?.addEventListener("click", () => {
-    entries = [];
-    try { localStorage.removeItem(KEY); } catch {}
-    render();
+  withdraw.addEventListener("click",()=>{
+    const amount=nexPixCents(withdrawAmount.value);
+    if(amount===null||amount>total()){note.textContent="Informe um valor válido dentro do saldo fictício.";return;}
+    if(entries.length>=MAX)return;
+    if(save([{type:"withdraw",net:amount,when:new Date().toLocaleString("pt-BR")},...entries])){
+      note.textContent="Saque simulado de "+money(amount)+". Nenhuma transferência efetuada.";render();
+    }
+  });
+  $("clearDemoWallet")?.addEventListener("click",()=>{
+    if(!window.confirm("Limpar somente os registros fictícios deste aparelho?"))return;
+    if(save([])){note.textContent="Simulação limpa. O saldo Pagnovo não foi alterado.";render();}
   });
   render();
 })();
@@ -1257,93 +1261,172 @@ function nexLocalAnswer(question, context = {}) {
   document.getElementById("authLogout")?.addEventListener("click",()=>{close("OFFLINE");log.replaceChildren();el("chatToken").value="";});
 })();
 
-// NEXPIX: isolated Pagnovo Sandbox client. The API key is exclusively server-side.
+// NEXPIX provider integration: sandbox only, account-scoped references, no client secrets.
 (() => {
-  const el = id => document.getElementById(id);
-  const create = el("pagnovoCreate"), check = el("pagnovoCheck"), fresh = el("pagnovoNew"), balance = el("pagnovoBalance"), diagnose = el("pagnovoDiagnose");
-  if (!create || !check || !fresh || !balance) return;
-  const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}) : "—";
-  let requestId = null, busy = false, generation = 0;
-  const status = el("pagnovoStatus");
-  function setBusy(value) {
-    busy = value; create.disabled = value || !!requestId; check.disabled = value || !requestId;
-    fresh.disabled = value || !requestId; balance.disabled = value; if(diagnose)diagnose.disabled=value; el("pagnovoAmount").disabled = value || !!requestId;
+  const el=id=>document.getElementById(id),create=el("pagnovoCreate"),check=el("pagnovoCheck"),fresh=el("pagnovoNew"),balance=el("pagnovoBalance"),diagnose=el("pagnovoDiagnose");
+  if(!create||!check||!fresh||!balance)return;
+  const money=nexPixMoney,status=el("pagnovoStatus");
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const labels={PENDING:"Pendente",APPROVED:"Aprovado",REFUSED:"Recusado",CANCELED:"Cancelado",CANCELLED:"Cancelado",REFUNDED:"Estornado",CHARGEBACK:"Contestação",EXPIRED:"Expirado",BLOCKED:"Bloqueado",IN_REVIEW:"Em análise",REJECTED:"Recusado"};
+  const terminal=new Set(["APPROVED","REFUSED","CANCELED","CANCELLED","REFUNDED","EXPIRED","REJECTED"]);
+  let userId=null,requestId=null,requestAmount=null,canRestart=false,busy=false,generation=0,historyKind=null,historyPage=0,historyMore=false;
+  const key=()=>userId?"nexlive.sandboxReference.v1."+userId:null;
+  function saveReference(){
+    try{if(!key())return false;if(requestId)localStorage.setItem(key(),JSON.stringify({requestId,amount:requestAmount,canRestart}));else localStorage.removeItem(key());return true;}catch{return false;}
   }
-  async function call(action, data = {}) {
-    const config = window.NEXLIVE_AUTH_CONFIG || {};
-    const token = await window.NEXLIVE_AUTH?.getAccessToken?.();
-    if (!token) throw new Error("Entre na sua conta NEXLIVE.");
-    if (!config.supabaseUrl || !config.supabaseAnonKey) throw new Error("Servidor ainda não configurado.");
-    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 20000);
-    try {
-      const response = await fetch(config.supabaseUrl.replace(/\/+$/, "") + "/functions/v1/nexpix", {
-        method:"POST", signal:controller.signal,
-        headers:{"Authorization":"Bearer "+token,"apikey":config.supabaseAnonKey,"Content-Type":"application/json"},
+  function setBusy(value){
+    busy=value;const disabled=value||!userId;
+    create.disabled=disabled||!!requestId;check.disabled=disabled||!requestId;fresh.disabled=disabled||!requestId||!canRestart;
+    balance.disabled=disabled;diagnose.disabled=disabled;el("pagnovoApplyFee").disabled=disabled;el("pagnovoAmount").disabled=disabled||!!requestId;
+    el("pagnovoTransactions").disabled=disabled;el("pagnovoStatement").disabled=disabled;
+    el("pagnovoHistoryPrev").disabled=disabled||!historyKind||historyPage<=0;
+    el("pagnovoHistoryNext").disabled=disabled||!historyKind||!historyMore;
+    el("pagnovoHistoryList").querySelectorAll("button").forEach(b=>b.disabled=disabled||!!requestId);
+  }
+  function clearPayment(){
+    el("pagnovoPayment").hidden=true;el("pagnovoCode").value="";el("pagnovoQR").removeAttribute("src");el("pagnovoQR").hidden=true;
+  }
+  function resetUser(id){
+    if(id===userId)return;
+    generation++;userId=typeof id==="string"&&uuid.test(id)?id:null;requestId=null;requestAmount=null;canRestart=false;historyKind=null;historyPage=0;historyMore=false;clearPayment();
+    ["Available","Pending","Blocked","Reserve"].forEach(k=>el("pagnovo"+k).textContent="—");
+    el("pagnovoBalanceStatus").textContent="";el("pagnovoSetupStatus").textContent="";el("pagnovoFeeStatus").textContent="Taxa do provedor ainda não consultada.";
+    el("pagnovoHistoryStatus").textContent="Selecione uma consulta.";el("pagnovoHistoryList").replaceChildren();
+    el("pagnovoSupport").hidden=true;el("pagnovoAmount").value="2.50";
+    if(userId){
+      try{const saved=JSON.parse(localStorage.getItem(key())||"null");if(saved&&uuid.test(saved.requestId)&&Number.isSafeInteger(saved.amount)&&saved.amount>=100&&saved.amount<=10000){requestId=saved.requestId;requestAmount=saved.amount;canRestart=saved.canRestart===true;el("pagnovoAmount").value=(requestAmount/100).toFixed(2);}}catch{}
+      status.textContent=requestId?"Teste anterior recuperado. Consulte a cobrança antes de repetir.":"Conectado. Verifique a integração de teste.";
+    }else status.textContent="Entre na sua conta para acessar o Sandbox.";
+    setBusy(false);
+  }
+  async function call(action,data={}){
+    const config=window.NEXLIVE_AUTH_CONFIG||{},identity=await window.NEXLIVE_AUTH?.getIdentity?.();
+    if(!identity?.token||identity.userId!==userId)throw new Error("Sessão alterada. Entre novamente.");
+    if(!config.supabaseUrl||!config.supabaseAnonKey)throw new Error("Servidor ainda não configurado.");
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
+    try{
+      const response=await fetch(config.supabaseUrl.replace(/\/+$/,"")+"/functions/v1/nexpix",{
+        method:"POST",signal:controller.signal,cache:"no-store",
+        headers:{"Authorization":"Bearer "+identity.token,"apikey":config.supabaseAnonKey,"Content-Type":"application/json"},
         body:JSON.stringify({action,...data})
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {const error=new Error(result.error || (response.status===404?"Registro de teste não encontrado.":"Servidor Pagnovo de teste indisponível."));error.code=result.code;error.traceId=result.traceId;error.http=response.status;throw error;}
-      if (result.environment !== "SANDBOX") throw new Error("Resposta recusada: o ambiente não é de teste.");
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok){const e=new Error(result.error||"Servidor de teste indisponível.");e.code=result.code;e.http=response.status;throw e;}
+      if(result.environment!=="SANDBOX")throw new Error("Ambiente recusado: não é Sandbox.");
       return result;
-    } finally { clearTimeout(timeout); }
+    }finally{clearTimeout(timeout);}
   }
-  function clearPayment() {
-    el("pagnovoPayment").hidden = true;
-    el("pagnovoCode").value = "";
-    el("pagnovoQR").removeAttribute("src"); el("pagnovoQR").hidden = true;
-  }
-  function render(result) {
-    const t = result.transaction;
-    if (!t || t.requestId !== requestId) throw new Error("Cobrança de teste não corresponde à solicitação.");
-    const labels = {PENDING:"Aguardando confirmação",APPROVED:"Aprovado no Sandbox",REFUSED:"Recusado",CANCELED:"Cancelado",REFUNDED:"Estornado",CHARGEBACK:"Contestação",EXPIRED:"Expirado",BLOCKED:"Bloqueado"};
-    status.textContent = "Teste "+money(t.amount)+" · "+(labels[t.status] || t.status || "Status desconhecido")+". Nenhum dinheiro real movimentado.";
-    if (Number.isSafeInteger(t.costFee)) status.textContent += " Taxa de teste: "+money(t.costFee)+".";
-    clearPayment();
-    if (t.pixCode && t.status === "PENDING") {
-      el("pagnovoPayment").hidden = false; el("pagnovoCode").value = t.pixCode;
-      if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.qrImage || "")) {
-        el("pagnovoQR").src = t.qrImage; el("pagnovoQR").hidden = false;
-      }
+  function renderTransaction(result){
+    const t=result.transaction;
+    if(!t||t.requestId!==requestId||t.amount!==requestAmount)throw new Error("Cobrança não corresponde ao teste solicitado.");
+    status.textContent="Teste "+money(t.amount)+" · "+(labels[t.status]||"Status não reconhecido")+". Nenhum dinheiro real movimentado.";
+    if(Number.isSafeInteger(t.amountSeller))status.textContent+=" Repasse informado: "+money(t.amountSeller)+". Taxa total: "+money(t.amount-t.amountSeller)+".";
+    canRestart=terminal.has(t.status);saveReference();clearPayment();
+    if(t.pixCode&&t.status==="PENDING"){
+      el("pagnovoPayment").hidden=false;el("pagnovoCode").value=t.pixCode;
+      if(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.qrImage||"")){el("pagnovoQR").src=t.qrImage;el("pagnovoQR").hidden=false;}
     }
   }
-  async function refreshBalance() {
-    const gen=generation;
-    el("pagnovoBalanceStatus").textContent="Consultando saldo de teste...";
-    try {
-      const result=await call("balance");
-      if(gen!==generation) return;
-      el("pagnovoAvailable").textContent=money(result.available);el("pagnovoPending").textContent=money(result.pending);
+  async function refreshBalance(){
+    const gen=generation;el("pagnovoBalanceStatus").textContent="Consultando saldo de teste...";
+    try{
+      const result=await call("balance");if(gen!==generation)return;
+      for(const k of ["Available","Pending","Blocked","Reserve"])el("pagnovo"+k).textContent=money(result[k.toLowerCase()]);
       el("pagnovoBalanceStatus").textContent="Saldo consultado no Pagnovo Sandbox.";
-    } catch(e) { if(gen===generation) { el("pagnovoAvailable").textContent="—";el("pagnovoPending").textContent="—";el("pagnovoBalanceStatus").textContent=e.message; } }
+    }catch(e){if(gen===generation){for(const k of ["Available","Pending","Blocked","Reserve"])el("pagnovo"+k).textContent="—";el("pagnovoBalanceStatus").textContent=e.message;}}
   }
-  create.addEventListener("click", async () => {
-    if (busy || requestId) return;
-    const value=el("pagnovoAmount").value.trim();
-    if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(value)) {status.textContent="Informe um valor entre R$ 1 e R$ 100.";return;}
-    const amount=Math.round(Number(value)*100);
-    if(amount<100||amount>10000) {status.textContent="Informe um valor entre R$ 1 e R$ 100.";return;}
-    if(!crypto.randomUUID) {status.textContent="Este aparelho não oferece a geração segura de identificadores.";return;}
-    requestId=crypto.randomUUID(); const gen=generation;setBusy(true);clearPayment();status.textContent="Criando cobrança no Sandbox...";
-    try {const result=await call("create",{requestId,amount});if(gen===generation) render(result);}
-    catch(e){if(gen===generation){status.textContent=e.message+(e.code==="PIX_UNAVAILABLE"?" Nenhuma cobrança foi criada; não repita até a habilitação.":" Consulte o status antes de repetir.");if(e.code==="PIX_UNAVAILABLE")el("pagnovoSupport").hidden=false;}}
-    finally{if(gen===generation)setBusy(false);}
+  async function run(fn){
+    if(busy||!userId)return;const gen=generation;setBusy(true);
+    try{await fn(gen);}finally{if(gen===generation)setBusy(false);}
+  }
+  create.addEventListener("click",()=>run(async gen=>{
+    if(requestId)return;const amount=nexPixCents(el("pagnovoAmount").value,10000);
+    if(amount===null||amount<100){status.textContent="Informe um valor entre R$ 1 e R$ 100.";return;}
+    if(!crypto.randomUUID){status.textContent="Este aparelho não oferece identificadores seguros.";return;}
+    requestId=crypto.randomUUID();requestAmount=amount;canRestart=false;
+    if(!saveReference()){requestId=null;requestAmount=null;status.textContent="Não foi possível guardar a referência do teste. Nenhuma cobrança enviada.";return;}
+    clearPayment();status.textContent="Criando cobrança no Sandbox...";
+    try{const result=await call("create",{requestId,amount});if(gen===generation)renderTransaction(result);}
+    catch(e){if(gen===generation){status.textContent=e.message+" Consulte antes de repetir.";if(e.code==="PIX_UNAVAILABLE"){el("pagnovoSupport").hidden=false;canRestart=true;saveReference();}}}
+  }));
+  check.addEventListener("click",()=>run(async gen=>{
+    if(!requestId)return;status.textContent="Consultando Pagnovo...";
+    try{const result=await call("status",{requestId});if(gen===generation){renderTransaction(result);await refreshBalance();}}
+    catch(e){if(gen===generation){clearPayment();status.textContent=e.message;if(e.http===404){status.textContent+=" Consulte também o histórico. Se o teste não existir, use Novo teste; não há confirmação de cancelamento.";canRestart=true;saveReference();}}}
+  }));
+  fresh.addEventListener("click",()=>{
+    if(busy||!canRestart)return;
+    if(!window.confirm("Iniciar outro teste? Isso não cancela cobranças anteriores."))return;
+    requestId=null;requestAmount=null;canRestart=false;saveReference();clearPayment();status.textContent="Novo teste preparado.";setBusy(false);
   });
-  check.addEventListener("click",async()=>{
-    if(busy||!requestId)return;const gen=generation;setBusy(true);status.textContent="Consultando Pagnovo...";
-    try{const result=await call("status",{requestId});if(gen===generation){render(result);await refreshBalance();}}
-    catch(e){if(gen===generation)status.textContent=e.message;}
-    finally{if(gen===generation)setBusy(false);}
-  });
-  fresh.addEventListener("click",()=>{if(busy)return;requestId=null;clearPayment();status.textContent="Novo teste preparado. A cobrança anterior não foi cancelada.";setBusy(false);});
-  balance.addEventListener("click",async()=>{if(busy)return;const gen=generation;setBusy(true);await refreshBalance();if(gen===generation)setBusy(false);});
-  diagnose?.addEventListener("click",async()=>{if(busy)return;const gen=generation;setBusy(true);el("pagnovoSetupStatus").textContent="Verificando cadastro Sandbox...";try{const result=await call("diagnose");if(gen!==generation)return;const labels={APPROVED:"Aprovada",PENDING:"Pendente",IN_REVIEW:"Em análise",REJECTED:"Recusada",BLOCKED:"Bloqueada"};el("pagnovoSetupStatus").textContent="Subconta: "+(labels[result.sellerStatus]||"Desconhecida")+". A aprovação do cadastro não garante a habilitação do Pix; a emissão precisa ser confirmada pelo provedor.";await refreshBalance();}catch(e){if(gen===generation)el("pagnovoSetupStatus").textContent=e.message;}finally{if(gen===generation)setBusy(false);}});
+  balance.addEventListener("click",()=>run(()=>refreshBalance()));
+  diagnose.addEventListener("click",()=>run(async gen=>{
+    el("pagnovoSetupStatus").textContent="Verificando cadastro Sandbox...";
+    try{
+      const result=await call("diagnose");if(gen!==generation)return;
+      el("pagnovoSetupStatus").textContent="Subconta: "+(labels[result.sellerStatus]||"Desconhecida")+". Pix ainda precisa ser confirmado pelo provedor.";
+      const f=result.pixFee,feeStatus=el("pagnovoFeeStatus");
+      if(f&&typeof f.percent==="number"&&Number.isSafeInteger(f.fixedAmount)){
+        const matches=f.percent===2&&f.fixedAmount===0;
+        feeStatus.textContent="Taxa Pix configurada na subconta: "+f.percent.toLocaleString("pt-BR")+"% + "+money(f.fixedAmount)+". "+(matches?"Coincide com a regra alvo de 2%.":"Diferente dos 2% desejados: ajuste no painel Pagnovo.")+" A tarifa final e a margem de produção ainda precisam ser validadas.";
+      }else feeStatus.textContent="Pagnovo não informou a taxa Pix desta subconta. Regra alvo: 2% sem isenção.";
+      await refreshBalance();
+    }catch(e){if(gen===generation){el("pagnovoSetupStatus").textContent=e.message;el("pagnovoFeeStatus").textContent="Taxa ainda não confirmada.";}}
+  }));
+  el("pagnovoApplyFee").addEventListener("click",()=>run(async gen=>{
+    if(!window.confirm("Configurar a taxa Pix de 2% sem valor fixo somente na sua subconta Sandbox?"))return;
+    const fee=el("pagnovoFeeStatus");fee.textContent="Aplicando taxa de teste...";
+    try{const result=await call("applyTestFee");if(gen===generation){if(result.pixFee?.percent!==2||result.pixFee?.fixedAmount!==0)throw new Error("Taxa não confirmada.");fee.textContent="Pagnovo confirmou 2% no Sandbox. Nenhuma configuração de produção alterada.";}}
+    catch(e){if(gen===generation)fee.textContent=e.message+" Verifique a integração e as permissões de teste.";}
+  }));
+  function renderHistory(items,kind){
+    const list=el("pagnovoHistoryList");list.replaceChildren();
+    if(!items.length){list.textContent="Nenhum lançamento no período consultado.";return;}
+    for(const item of items){
+      const row=document.createElement("div");row.className="demo-ledger-row";
+      const text=document.createElement("span"),amount=document.createElement("strong");
+      const date=item.createdAt?new Date(item.createdAt).toLocaleString("pt-BR"):"Data não informada";
+      if(kind==="transactions"){
+        text.textContent=date+" · "+(labels[item.status]||"Outro status")+" · "+(item.method==="PIX"?"Pix":"Outro método");
+        if(Number.isSafeInteger(item.amountSeller))text.textContent+=" · repasse "+money(item.amountSeller);
+      }else{
+        const ops={TRANSACTION:"Recebimento",WITHDRAW:"Saque",REFUND:"Estorno",TRANSFER:"Transferência"};
+        text.textContent=date+" · "+(ops[item.operationType]||"Movimentação")+" · "+(item.balanceType==="AVAILABLE"?"Disponível":item.balanceType==="PENDING"?"Pendente":"Outro saldo");
+        if(Number.isSafeInteger(item.balanceAfter))text.textContent+=" · saldo após "+money(item.balanceAfter);
+      }
+      amount.textContent=money(item.amount);row.append(text,amount);
+      if(kind==="transactions"&&item.method==="PIX"&&uuid.test(item.requestId||"")&&Number.isSafeInteger(item.amount)&&item.amount>=100&&item.amount<=10000&&item.status==="PENDING"){
+        const restore=document.createElement("button");restore.type="button";restore.className="button ghost";restore.textContent="Retomar teste";
+        restore.addEventListener("click",()=>{if(busy||requestId)return;requestId=item.requestId;requestAmount=item.amount;canRestart=false;if(!saveReference()){requestId=null;requestAmount=null;status.textContent="Não foi possível guardar a referência.";return;}el("pagnovoAmount").value=(requestAmount/100).toFixed(2);status.textContent="Referência recuperada. Consulte a cobrança.";setBusy(false);});row.append(restore);
+      }
+      list.append(row);
+    }
+  }
+  async function showHistory(kind,page){
+    await run(async gen=>{
+      el("pagnovoHistoryStatus").textContent="Consultando "+(kind==="statement"?"extrato":"cobranças")+"...";
+      el("pagnovoHistoryList").replaceChildren();historyKind=null;historyMore=false;
+      try{
+        const result=await call(kind,{page});if(gen!==generation)return;
+        if(!Array.isArray(result.entries)||result.page!==page||!Number.isSafeInteger(result.totalCount))throw new Error("Histórico inválido.");
+        historyKind=kind;historyPage=page;historyMore=result.hasMore===true;
+        renderHistory(result.entries,kind);
+        el("pagnovoHistoryStatus").textContent=(kind==="statement"?"Extrato":"Cobranças")+" · página "+(page+1)+" · "+result.totalCount+" registros no Sandbox (31 dias).";
+      }catch(e){if(gen===generation)el("pagnovoHistoryStatus").textContent=e.message;}
+    });
+  }
+  el("pagnovoTransactions").addEventListener("click",()=>showHistory("transactions",0));
+  el("pagnovoStatement").addEventListener("click",()=>showHistory("statement",0));
+  el("pagnovoHistoryPrev").addEventListener("click",()=>{if(historyKind&&historyPage>0)showHistory(historyKind,historyPage-1);});
+  el("pagnovoHistoryNext").addEventListener("click",()=>{if(historyKind&&historyMore)showHistory(historyKind,historyPage+1);});
   el("pagnovoCopy").addEventListener("click",async()=>{
-    const field=el("pagnovoCode");
-    try{await navigator.clipboard.writeText(field.value);status.textContent="Código de teste copiado. Não use para pagamento real.";}
-    catch{field.focus();field.select();status.textContent="Selecione e copie o código de teste manualmente.";}
+    const field=el("pagnovoCode"),gen=generation;if(!field.value)return;
+    try{await navigator.clipboard.writeText(field.value);if(gen===generation)status.textContent="Código Sandbox copiado. Não use para pagamento real.";}
+    catch{if(gen===generation){field.focus();field.select();status.textContent="Selecione e copie o código de teste manualmente.";}}
   });
-  el("authLogout")?.addEventListener("click",()=>{
-    generation++;requestId=null;clearPayment();el("pagnovoAvailable").textContent="—";el("pagnovoPending").textContent="—";el("pagnovoBalanceStatus").textContent="";el("pagnovoSetupStatus").textContent="";el("pagnovoSupport").hidden=true;status.textContent="Entre novamente para acessar o Sandbox.";setBusy(false);
-  });
+  window.addEventListener("nexlive-auth-user",event=>resetUser(event.detail));
+  el("authLogout")?.addEventListener("click",()=>resetUser(null));
   setBusy(false);
+  const initGen=generation;
+  window.NEXLIVE_AUTH?.getIdentity?.().then(identity=>{if(initGen===generation)resetUser(identity?.userId||null);}).catch(()=>{});
 })();

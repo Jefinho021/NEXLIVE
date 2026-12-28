@@ -24,6 +24,7 @@
   $("showSignup").addEventListener("click", () => switchMode("signup"));
   function enterApp(user) {
     gate.hidden = true;
+    window.dispatchEvent(new CustomEvent("nexlive-auth-user", {detail: user?.id || null}));
     document.body.classList.add("nexlive-authenticated");
     const status = document.querySelector(".topbar .status");
     if (status) status.textContent = user?.user_metadata?.display_name || user?.email || "CONECTADO";
@@ -86,9 +87,14 @@
   $("authLogout")?.addEventListener("click", async () => { await window.NEXLIVE_AUTH?.signOut?.(); });
   client.auth.onAuthStateChange((event,session) => {
     if (session?.user && ["SIGNED_IN","TOKEN_REFRESHED"].includes(event)) enterApp(session.user);
-    if (event === "SIGNED_OUT") { gate.hidden = false; const logout = $("authLogout"); if (logout) logout.hidden = true; switchMode("login"); }
+    if (event === "SIGNED_OUT") { document.body.classList.remove("nexlive-authenticated"); window.dispatchEvent(new CustomEvent("nexlive-auth-user", {detail:null})); gate.hidden = false; const logout = $("authLogout"); if (logout) logout.hidden = true; switchMode("login"); }
   });
   window.NEXLIVE_AUTH = {
+    getIdentity: async () => {
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      return data?.session ? {userId:data.session.user.id, token:data.session.access_token} : null;
+    },
     getAccessToken: async () => {
       const { data, error } = await client.auth.getSession();
       if (error) throw error;

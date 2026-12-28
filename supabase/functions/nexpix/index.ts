@@ -40,9 +40,9 @@ function sandboxConfig(userId: string) {
   if (typeof subAccountId !== "string" || !uuid.test(subAccountId)) throw new HttpError(403, "Sua conta ainda não tem subconta Pagnovo de teste vinculada.");
   return { key, subAccountId };
 }
-async function provider(key: string, path: string, body?: Record<string, unknown>) {
+async function provider(key: string, path: string, body?: Record<string, unknown>, method: "GET" | "POST" | "PATCH" = body ? "POST" : "GET") {
   const response = await fetch("https://api.pagnovo.com" + path, {
-    method: body ? "POST" : "GET",
+    method,
     headers: { Authorization: "Basic " + btoa("secret:" + key), "Content-Type": "application/json", Accept: "application/json" },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
@@ -56,7 +56,7 @@ async function provider(key: string, path: string, body?: Record<string, unknown
   if (response.status === 404) throw new HttpError(404, "Registro de teste não encontrado.");
   if (!response.ok || !data || typeof data !== "object") {
     const detail = typeof data?.code === "string" && /^[A-Z_]{3,60}$/.test(data.code) ? data.code : null;
-    const phase = body ? "criação" : path.includes("/balance") ? "saldo" : "consulta";
+    const phase = method === "PATCH" ? "configuração" : body ? "criação" : path.includes("/balance") ? "saldo" : "consulta";
     // Identify validation fields without returning provider messages, credentials or personal data.
     const indicators = [data?.message, data?.errors, data?.code, data?.error, data?.details, data?.detail, typeof data === "string" ? data : null, data === null ? raw.slice(0,4000) : null].map(item => JSON.stringify(item) || "").join(" ").toLowerCase();
     const pixUnavailable = /pix/.test(indicators) && /indispon[ií]vel|not available|unavailable|not enabled|disabled|n[aã]o habilitad/.test(indicators) && /conta|account|suporte|support/.test(indicators);
@@ -87,7 +87,34 @@ async function provider(key: string, path: string, body?: Record<string, unknown
 async function sellerStatus(key: string, subAccountId: string) {
   const seller = await provider(key, "/v2/sub-accounts/" + subAccountId);
   if (seller.id !== subAccountId || !["PENDING","IN_REVIEW","APPROVED","REJECTED","BLOCKED"].includes(seller.status)) throw new HttpError(502,"Resposta de cadastro inválida.");
-  return {status:seller.status,missingCount:Array.isArray(seller.missing) ? seller.missing.length : null};
+  const pix = seller.fees?.PIX;
+  const pixFee = pix && typeof pix.percent === "number" && Number.isFinite(pix.percent) &&
+    pix.percent >= 0 && pix.percent <= 100 && cents(pix.fixedAmount) !== null && pix.fixedAmount >= 0
+    ? { percent: pix.percent, fixedAmount: pix.fixedAmount } : null;
+  return {status:seller.status,missingCount:Array.isArray(seller.missing) ? seller.missing.length : null,pixFee};
+}
+const statusCode = (value: unknown) => typeof value === "string" && /^[A-Z_]{1,40}$/.test(value) ? value : "UNKNOWN";
+const safeDate = (value: unknown) => typeof value === "string" && value.length < 40 && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+function safePage(data: any, page: number, kind: "statement" | "transactions") {
+  if (!Array.isArray(data?.result) || data.result.length > 20 ||
+      !Number.isSafeInteger(data.totalCount) || data.totalCount < 0 || data.page !== page || data.limit !== 20) {
+    throw new HttpError(502, "Resposta do histórico inválida.");
+  }
+  const entries = data.result.map((row: any) => {
+    if (!row || cents(row.amount) === null) throw new HttpError(502, "Lançamento de teste inválido.");
+    if (kind === "statement") return {
+      amount: row.amount, fee: cents(row.fee), balanceAfter: cents(row.balanceAfter),
+      operationType: statusCode(row.operationType), balanceType: statusCode(row.balanceType), createdAt: safeDate(row.createdAt)
+    };
+    const reference = typeof row.externalId === "string" && row.externalId.startsWith("nex-test-") ? row.externalId.slice(9) : "";
+    return {
+      amount: row.amount, amountSeller: cents(row.amountSeller), costFee: cents(row.costFee),
+      platformMargin: cents(row.platformMargin), status: statusCode(row.status), method: statusCode(row.method),
+      createdAt: safeDate(row.createdAt), requestId: uuid.test(reference) ? reference : null
+    };
+  });
+  return {entries,page,totalCount:data.totalCount,hasMore:(page+1)*20<data.totalCount};
+
 }
 async function safeTransaction(data: Record<string, unknown>, requestId: string, subAccountId: string, expected?: number) {
   const externalId = "nex-test-" + requestId;
@@ -97,7 +124,7 @@ async function safeTransaction(data: Record<string, unknown>, requestId: string,
     throw new HttpError(502, "O retorno da cobrança não corresponde ao teste solicitado.");
   }
   const pixCode = typeof data.pixCode === "string" && data.pixCode.length <= 4096 ? data.pixCode : "";
-  const status = typeof data.status === "string" ? data.status.slice(0, 60) : "UNKNOWN";
+  const status = statusCode(data.status);
   let qrImage = "";
   if (pixCode && status === "PENDING") {
     // Render the provider's actual BR Code; never fabricate a payment QR.
@@ -106,8 +133,8 @@ async function safeTransaction(data: Record<string, unknown>, requestId: string,
   }
   return {
     requestId, status, amount: data.amount, pixCode: status === "PENDING" ? pixCode : "", qrImage,
-    costFee: cents(data.costFee), platformMargin: cents(data.platformMargin),
-    expiresAt: typeof data.expiresAt === "string" ? data.expiresAt : null,
+    amountSeller: cents(data.amountSeller), costFee: cents(data.costFee), platformMargin: cents(data.platformMargin),
+    expiresAt: safeDate(data.expiresAt),
   };
 }
 const inflight = new Set<string>();
@@ -124,12 +151,27 @@ Deno.serve(async (req) => {
     if (!body || typeof body !== "object") throw new HttpError(400, "Solicitação inválida.");
     if (body.action === "diagnose") {
       const seller = await sellerStatus(key, subAccountId);
-      return json({environment:"SANDBOX", sellerStatus:seller.status, missingCount:seller.missingCount, pixAvailability:"UNVERIFIED"});
+      return json({environment:"SANDBOX", sellerStatus:seller.status, missingCount:seller.missingCount, pixFee:seller.pixFee, pixAvailability:"UNVERIFIED"});
+    }
+    if (body.action === "applyTestFee") {
+      // The rate and account are exclusively server-controlled. Sandbox keys only.
+      const result = await provider(key, "/v2/sub-accounts/" + subAccountId + "/fees", {PIX:{percent:2,fixedAmount:0}}, "PATCH");
+      if (result.id !== subAccountId || result.fees?.PIX?.percent !== 2 || result.fees?.PIX?.fixedAmount !== 0) {
+        throw new HttpError(502, "Pagnovo não confirmou a taxa de 2%. Consulte antes de repetir.");
+      }
+      return json({environment:"SANDBOX",pixFee:{percent:2,fixedAmount:0}});
     }
     if (body.action === "balance") {
       const data = await provider(key, "/v2/sub-accounts/" + subAccountId + "/balance");
       if (data.id !== subAccountId || data.currency !== "BRL" || cents(data.available) === null || cents(data.pending) === null) throw new HttpError(502, "Resposta de saldo inválida.");
       return json({ environment: "SANDBOX", available: data.available, pending: data.pending, blocked: cents(data.blocked), reserve: cents(data.reserve) });
+    }
+    if (body.action === "statement" || body.action === "transactions") {
+      const page = body.page ?? 0;
+      if (!Number.isInteger(page) || page < 0 || page > 1000) throw new HttpError(400, "Página inválida.");
+      const kind = body.action;
+      const data = await provider(key, "/v2/sub-accounts/" + subAccountId + "/" + kind + "?page=" + page + "&limit=20");
+      return json({environment:"SANDBOX", ...safePage(data,page,kind)});
     }
     if (body.action !== "create" && body.action !== "status") throw new HttpError(400, "Ação indisponível. Saque e produção estão bloqueados.");
     const requestId = typeof body.requestId === "string" ? body.requestId : "";

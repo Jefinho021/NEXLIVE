@@ -113,3 +113,8 @@
 
 /* Primeiro teste no YouTube */
 .youtube-setup{padding:12px;margin:10px 0 14px;background:#151323;border:1px solid #41335f;border-radius:12px}.youtube-setup>.muted{margin:0 0 10px;line-height:1.5}.youtube-setup .actions{flex-wrap:wrap;gap:7px}.youtube-setup .notice{margin:10px 0 0}.youtube-setup[hidden],#youtubePrivateLabel[hidden]{display:none!important}
+/* NEXPIX financial history: responsive without cutting off the recovery action. */
+#pagnovoHistoryList .demo-ledger-row{flex-wrap:wrap;align-items:flex-start;font-size:12px}
+#pagnovoHistoryList .demo-ledger-row span{flex:1;min-width:120px;overflow-wrap:anywhere}
+#pagnovoHistoryList .demo-ledger-row button{flex-basis:100%;margin-top:3px}
+#pagnovoHistoryList,#demoLedgerList{max-height:340px;overflow-y:auto;overscroll-behavior:contain}

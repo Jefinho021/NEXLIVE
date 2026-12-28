@@ -28,7 +28,10 @@ function leave(ws) {
   if (peers) {
     peers.delete(ws);
     for (const peer of peers) send(peer, { type: "peer-left" });
-    if (!peers.size) rooms.delete(ws.room);
+    if (ws.role === "host") {
+      for (const peer of peers) { peer.room=null;peer.role=null; }
+      rooms.delete(ws.room);
+    } else if (!peers.size) rooms.delete(ws.room);
   }
   ws.room = null;
   ws.role = null;
@@ -57,6 +60,9 @@ wss.on("connection", ws => {
     try { msg = JSON.parse(raw.toString()); }
     catch { send(ws, { type: "error", message: "Mensagem inválida." }); return; }
 
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) {
+      send(ws, { type: "error", message: "Mensagem inválida." });return;
+    }
     const room = String(msg.room || "").toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(room)) {
       send(ws, { type: "error", message: "Código de sala inválido." });
@@ -83,7 +89,7 @@ wss.on("connection", ws => {
     if (msg.type === "join") {
       if (ws.room) leave(ws);
       const peers = rooms.get(room);
-      if (!peers || peers.size !== 1) {
+      if (!peers || peers.size !== 1 || ![...peers].some(peer=>peer.role==="host")) {
         send(ws, { type: "error", message: "Sala não encontrada ou já ocupada." });
         return;
       }
@@ -100,6 +106,7 @@ wss.on("connection", ws => {
       return;
     }
     if (!["offer", "answer", "candidate"].includes(msg.type)) return;
+    if ((msg.type==="offer"&&ws.role!=="host")||(msg.type==="answer"&&ws.role!=="guest"))return;
     const peers = rooms.get(room);
     if (peers) for (const peer of peers) if (peer !== ws) send(peer, msg);
   });

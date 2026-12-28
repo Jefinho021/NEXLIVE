@@ -111,7 +111,11 @@ const nexSceneEditor = (() => {
   const current=()=>scenes.find(s=>s.id===activeId)||scenes[0];
   const orientation=()=>$("liveOrientation").value==="portrait"?"portrait":"landscape";
   const layout=()=>current().layouts[orientation()];
-  function save(){try{localStorage.setItem(storeKey,JSON.stringify({scenes,activeId}));return true;}catch{$("sceneStatus").textContent="Sem espaço para salvar todas as cenas; o layout atual ainda funciona nesta sessão.";return false;}}
+  let saveTimer=null;
+  function persist(){clearTimeout(saveTimer);saveTimer=null;try{localStorage.setItem(storeKey,JSON.stringify({scenes,activeId}));return true;}catch{$("sceneStatus").textContent="Sem espaço para salvar todas as cenas; o layout atual ainda funciona nesta sessão.";return false;}}
+  function save(){clearTimeout(saveTimer);saveTimer=setTimeout(persist,250);}
+  window.addEventListener("pagehide",()=>{if(saveTimer!==null)persist();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&saveTimer!==null)persist();});
   const changed=()=>window.dispatchEvent(new Event("nex-scene-changed"));
   const sourceNodes={};
   for(const key of keys){
@@ -174,6 +178,45 @@ const nexSceneEditor = (() => {
 function setScene(type){nexSceneEditor.activateTemplate(type);}
 window.addEventListener("load",()=>nexSceneEditor.preview());
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
+// Presets are explicit targets, not a guarantee of game FPS.
+const nexProfiles = Object.freeze({
+  light: {quality:480,fps:30,liveBitrate:1500,recordBitrate:1800},
+  balanced: {quality:720,fps:30,liveBitrate:3000,recordBitrate:3500},
+  smooth: {quality:720,fps:60,liveBitrate:4500,recordBitrate:5000},
+  high: {quality:1080,fps:30,liveBitrate:5500,recordBitrate:6000}
+});
+for (const kind of ["live","record"]) {
+  const profile=$(kind+"Profile"), quality=$(kind+"Quality"), fps=$(kind+"Fps"), bitrate=$(kind+"Bitrate");
+  const settingsKey="nexlive.captureSettings."+kind;
+  try {const stored=JSON.parse(localStorage.getItem(settingsKey)||"null");if(stored&&[480,720,1080].includes(stored.quality)&&[30,60].includes(stored.fps)&&Number.isInteger(stored.bitrate)&&stored.bitrate>=500&&stored.bitrate<=12000){quality.value=stored.quality;fps.value=stored.fps;bitrate.value=stored.bitrate;}} catch {}
+  const update=()=>{const match=Object.entries(nexProfiles).find(([,p])=>p.quality===Number(quality.value)&&p.fps===Number(fps.value)&&p[kind+"Bitrate"]===Number(bitrate.value)); profile.value=match?.[0]||"custom";try{localStorage.setItem(settingsKey,JSON.stringify({quality:Number(quality.value),fps:Number(fps.value),bitrate:Number(bitrate.value)}));}catch{}};
+  profile.addEventListener("change",()=>{
+    const preset=nexProfiles[profile.value]; if(!preset)return;
+    quality.value=preset.quality; fps.value=preset.fps; bitrate.value=preset[kind+"Bitrate"];
+    quality.dispatchEvent(new Event("change")); fps.dispatchEvent(new Event("change"));
+    bitrate.value=preset[kind+"Bitrate"]; update();
+  });
+  for(const control of [quality,fps,bitrate])control.addEventListener("change",update);
+  update();
+}
+// A shared, non-overlapping bridge poller. No ongoing polling while the app is in the background.
+const nexNativeStatus=(()=>{
+  const plugin=window.Capacitor?.isNativePlatform?.()&&window.Capacitor?.Plugins?.NexCapture;
+  const subscribers=new Set(); let timer=null, inFlight=null, last=null;
+  function schedule(){ clearTimeout(timer); if(plugin&&!document.hidden&&subscribers.size)timer=setTimeout(refresh,last?.busy?750:1800); }
+  function refresh(){
+    if(!plugin)return Promise.resolve(null);
+    if(inFlight)return inFlight;
+    clearTimeout(timer);
+    inFlight=Promise.resolve().then(()=>plugin.getCaptureStatus()).then(status=>{
+      last=status; for(const subscriber of subscribers)try{subscriber(status);}catch(error){console.warn("NEX status",error);}
+      return status;
+    }).catch(()=>null).finally(()=>{inFlight=null;schedule();});
+    return inFlight;
+  }
+  document.addEventListener("visibilitychange",()=>{clearTimeout(timer); if(!document.hidden)refresh();});
+  return {refresh,subscribe(fn){if(!plugin)return;subscribers.add(fn);if(last)fn(last);refresh();}};
+})();
 // Native Android live studio: composition is encoded by RootEncoder.
 (() => {
   const el = id => document.getElementById(id);
@@ -214,11 +257,15 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
     }catch(e){el("sourceStatus").textContent=e.message||"Imagem inválida.";el("overlayFile").value="";}
     finally{URL.revokeObjectURL(url);imageLoading=false;}
   });
-  const configIds = ["server","streamKey","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether","liveFacecam"];
+  const configIds = ["server","streamKey","liveProfile","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether","liveFacecam"];
   function render(status) {
     snapshot = status;
     const liveBusy = status.busy && status.live;
     el("sceneSnapshot").disabled=!liveBusy||previewPending;if(!liveBusy){el("sceneOutput").hidden=true;el("sceneOutputImage").removeAttribute("src");}
+    for(const [id,key,out] of [["micVolume","mic","micValue"],["gameVolume","game","gameValue"]]) {
+      const recordId=key==="mic"?"recordMicVolume":"recordGameVolume", recordOut=key==="mic"?"recordMicValue":"recordGameValue";
+      if(status.busy&&status.state!=="starting"&&Number.isFinite(status[key])&&![el(id),el(recordId)].includes(document.activeElement)){el(id).value=status[key];el(out).textContent=status[key]+"%";el(recordId).value=status[key];el(recordOut).textContent=status[key]+"%";}
+    }
     const display = {idle:"OFFLINE",starting:"PREPARANDO",connecting:"CONECTANDO",connected:"AO VIVO",reconnecting:"RECONECTANDO",saving:"SALVANDO",recording:"GRAVANDO",error:"ERRO"};
     el("liveState").textContent = status.live ? (display[status.state] || status.state) : (status.busy ? "GRAVAÇÃO ATIVA" : "OFFLINE");
     button.textContent = liveBusy ? "Parar transmissão" : "Iniciar transmissão";
@@ -230,18 +277,25 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
     el("liveResolution").textContent = status.live && status.busy && status.width ? status.width+"×"+status.height : "—";
     el("lanPrepare").disabled=!!status.busy;el("lanEnabled").disabled=!!status.busy;
     el("multiStates").textContent=status.live&&status.busy&&Array.isArray(status.destinations)?status.destinations.map((d,i)=>"Destino "+(i+1)+": "+d).join(" · "):"";
+    const thermal=["Normal","Leve","Moderado","Elevado","Crítico","Emergência","Desligamento"][status.thermal];
+    el("thermalState").textContent=thermal||"—";
+    el("performanceHint").textContent=status.live&&status.busy&&status.state==="connected"?(status.thermal>=3?"Aquecimento elevado: reduza resolução/FPS na próxima sessão.":status.fps>0&&status.fps<status.requestedFps*.8?"FPS do encoder abaixo do alvo. Experimente o perfil Leve.":status.droppedFrames>0?"Há descarte de quadros. Se continuar aumentando, reduza bitrate ou destinos.":""):"";
     el("cameraState").textContent=status.live&&status.busy ? "Facecam: "+(status.cameraState||"aguardando") : "Câmera inativa.";
     if(status.scene && status.live && status.busy) el("sceneStatus").textContent="Cena no compositor: "+status.scene;
-    if (status.live || status.busy) el("liveDetails").textContent = status.message || "";
+    if (status.live || status.busy || status.state === "error") el("liveDetails").textContent = status.message || "";
     else if (!pending) el("liveDetails").textContent = "Aguardando início da transmissão.";
   }
-  async function refresh() { if (!native()) return; try { render(await native().getCaptureStatus()); } catch {} }
+  const refresh = nexNativeStatus.refresh;
   function endpoint() {
     const url = el("server").value.trim(), key = el("streamKey").value.trim();
     if (!/^rtmps?:\/\/[^\s/]+\/[^\s]+$/i.test(url) || !key || /\s/.test(key)) throw new Error("Informe o endereço RTMP/RTMPS e a chave privada.");
     return url.replace(/\/+$/, "") + "/" + key.replace(/^\/+/, "");
   }
   function volume() { return {mic:Number(el("micVolume").value),game:Number(el("gameVolume").value)}; }
+  for (const [id,recordId,recordOut] of [["micVolume","recordMicVolume","recordMicValue"],["gameVolume","recordGameVolume","recordGameValue"]]) {
+    el(recordId).addEventListener("input",()=>{el(id).value=el(recordId).value;el(id).dispatchEvent(new Event("input"));});
+    el(id).addEventListener("input",()=>{el(recordId).value=el(id).value;el(recordOut).textContent=el(id).value+"%";});
+  }
   ["micVolume","gameVolume"].forEach(id => el(id).addEventListener("input", () => {
     clearTimeout(mixerTimer);
     mixerTimer = setTimeout(async () => {
@@ -250,7 +304,7 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
       catch { el("mixerStatus").textContent = "Não foi possível aplicar os volumes."; }
     }, 100);
   }));
-  el("liveQuality").addEventListener("change", () => {el("liveBitrate").value = {480:1500,720:3000,1080:5500}[el("liveQuality").value];});
+
   button.addEventListener("click", async () => {
     if (pending) return;
     if (!native()) { el("liveDetails").textContent = "Use o APK Android para iniciar a transmissão nativa."; return; }
@@ -281,7 +335,7 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
     } catch (e) { el("streamMessage").textContent = e.message || "Falha ao iniciar a live."; }
     finally { pending = false; await refresh(); button.disabled = !!(snapshot?.busy && !snapshot?.live); }
   });
-  if (native()) { refresh(); setInterval(refresh, 1000); document.addEventListener("visibilitychange", refresh); }
+  if (native()) nexNativeStatus.subscribe(render);
 })();
 
 
@@ -297,10 +351,22 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
   const formatTime = ms => { const s = Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); };
   const updateTimer = () => $r("recordTimer").textContent = formatTime(elapsed + (paused ? 0 : Date.now()-startedAt));
   const updateRecordQuality = () => { $r("recordQualityLabel").textContent = $r("recordQuality").value+"p · "+$r("recordFps").value+" FPS"; };
-  ["recordQuality","recordFps"].forEach(id => $r(id).addEventListener("change", updateRecordQuality));
-  let nativePoll = null, nativePrepared = false, nativeStarted = false, nativePaused = false, nativeLast = "";
+  ["recordQuality","recordFps"].forEach(id => $r(id).addEventListener("change", updateRecordQuality));updateRecordQuality();
+  let nativePrepared = false, nativeStarted = false, nativePaused = false, nativeLast = "", operation = false;
+  let inputStream = null, micStream = null, audioContext = null, captureEnded = false;
+  const options = ["recordProfile","recordQuality","recordFps","recordBitrate","recordOrientation","recordAudio"].map($r);
+  function lockOptions(locked){options.forEach(x=>x.disabled=locked);}
+  function bitrate(){
+    const value=Number($r("recordBitrate").value);
+    if(!Number.isInteger(value)||value<500||value>12000)throw new Error("Bitrate deve estar entre 500 e 12.000 kbps.");
+    return value;
+  }
   function nativeControls(s) {
-    if (s.live && s.busy) { prepare.disabled = true; start.disabled = true; pause.disabled = true; stop.disabled = true; setStatus("LIVE ATIVA","Controle a sessão na aba Lives."); return; }
+    if (s.live && s.busy) { $r("cancelRecord").disabled=true;$r("recordActual").textContent="—";nativePrepared=false;window.__nexNativeCapture=null;lockOptions(true);prepare.disabled = true; start.disabled = true; pause.disabled = true; stop.disabled = true; setStatus("LIVE ATIVA","Controle a sessão na aba Lives."); return; }
+    if (operation) return;
+    $r("cancelRecord").disabled=!nativePrepared||s.busy;
+    $r("recordActual").textContent=s.busy&&s.width ? s.width+"×"+s.height+" · "+(s.fps||0)+" FPS codificados" : "—";
+    lockOptions(!!s.busy||nativePrepared);
     if (!s.live && s.busy) {
       nativeStarted = true; nativePrepared = false; prepare.disabled = true; start.disabled = true;
       pause.disabled = !["recording","paused","resumed"].includes(s.recordState); stop.disabled = s.state==="saving"; 
@@ -314,22 +380,42 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
       $r("recordLiveIndicator").hidden = true;
       setStatus(s.recordState==="saved"||s.recordState==="private"?"SALVO":s.state==="error"?"ERRO":"FINALIZADO", s.message);
       $r("recordNotice").textContent = s.message || "Captura finalizada.";
-      if (s.filePath && s.filePath !== nativeLast) {
+    } else {
+      prepare.disabled = false; start.disabled = !nativePrepared; pause.disabled=true;stop.disabled=true;pause.textContent="Pausar";
+      if($r("recordState").textContent==="LIVE ATIVA")setStatus("PRONTO","Aguardando");
+    }
+    if (!s.busy && s.filePath && s.filePath !== nativeLast) {
         nativeLast = s.filePath; const item = document.createElement("div"); item.className="record-item";
         const title=document.createElement("b"); title.textContent="Gravação MP4";
         const note=document.createElement("small"); note.textContent=s.galleryUri?"Salva em Filmes/NEXLIVE":"Salva no armazenamento privado do app";
-        item.append(title,note); $r("recordLibrary").prepend(item); count++; $r("recordCount").textContent=count+" VÍDEO(S)";
+        item.append(title,note);
+        if(s.galleryUri){
+          const open=document.createElement("button");open.type="button";open.className="button secondary";open.textContent="Abrir vídeo";
+          open.addEventListener("click",async()=>{try{await nativePlugin.openGalleryVideo({uri:s.galleryUri});}catch(e){note.textContent=e.message||"Abra o vídeo na galeria.";}});item.append(open);
+        }
+        $r("recordLibrary").querySelector(".empty-record")?.remove();$r("recordLibrary").prepend(item);
+        $r("recordCount").textContent=$r("recordLibrary").querySelectorAll(".record-item").length+" VÍDEO(S)";
       }
-    } else { prepare.disabled = false; start.disabled = !nativePrepared; }
   }
   const nativePlugin = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
-  if (nativePlugin) {
-    const poll = async () => { try { nativeControls(await nativePlugin.getCaptureStatus()); } catch {} };
-    nativePoll = setInterval(poll,1000); poll();
+  if (nativePlugin) nexNativeStatus.subscribe(nativeControls);else for(const id of ["recordMicVolume","recordGameVolume"])$r(id).disabled=true;
+  function clearCapture(){
+    for(const stream of [capture,inputStream,micStream])stream?.getTracks().forEach(t=>t.stop());
+    capture=inputStream=micStream=null;
+    if(audioContext){audioContext.close().catch(()=>{});audioContext=null;}
+    $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false;
   }
-  function clearCapture(){ if(capture) capture.getTracks().forEach(t=>t.stop()); capture=null; $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false; }
+  $r("cancelRecord").addEventListener("click",()=>{
+    if(operation||nativeStarted||recorder)return;
+    window.__nexNativeCapture=null;nativePrepared=false;clearCapture();$r("cancelRecord").disabled=true;
+    lockOptions(false);start.disabled=true;prepare.disabled=false;setStatus("PRONTO","Aguardando");
+    $r("recordNotice").textContent="Preparação cancelada; solicite a captura novamente.";
+  });
   prepare.addEventListener("click", async () => {
+    if(operation||nativeStarted||recorder)return;
+    operation=true;prepare.disabled=true;start.disabled=true;$r("cancelRecord").disabled=true;lockOptions(true);nativePrepared=false;window.__nexNativeCapture=null;
     try {
+      bitrate(); clearCapture(); captureEnded=false;
       const nativeCapture = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
       if (nativeCapture) {
         // Android 13+: a notificação mantém visível o estado da gravação.
@@ -346,38 +432,56 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
         if (!permission?.granted) throw new Error("Permissão de captura não concedida.");
         window.__nexNativeCapture = nativeCapture;
         nativePrepared = true;
-        start.disabled = false;
+        start.disabled = false;$r("cancelRecord").disabled=false;
         setStatus("PERMISSÃO LIBERADA","Pronta para gravar a tela do Android");
-        $r("recordNotice").textContent = "Captura autorizada. Escolha o modo de áudio antes de iniciar." ;
+        $r("recordNotice").textContent = "Captura autorizada. Toque em Gravar; cancele a preparação para alterar as opções." ;
         return;
       }
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Tente pelo Chrome atualizado em uma conexão HTTPS.");
       const selectedQuality = Number($r("recordQuality").value || 720);
-      const videoStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: Number($r("recordFps").value), max: Number($r("recordFps").value) }, width: { ideal: $r("recordOrientation").value==="portrait"?selectedQuality:({480:854,720:1280,1080:1920}[selectedQuality]) }, height: { ideal: $r("recordOrientation").value==="portrait"?({480:854,720:1280,1080:1920}[selectedQuality]):selectedQuality } },
-        audio: true
-      });
       const audioMode = $r("recordAudio").value;
-      let tracks = [...videoStream.getVideoTracks()];
-      if (audioMode === "system" || audioMode === "system-mic") tracks.push(...videoStream.getAudioTracks());
-      if (audioMode === "mic" || audioMode === "system-mic") {
-        try { const mic = await navigator.mediaDevices.getUserMedia({audio:true}); tracks.push(...mic.getAudioTracks()); }
-        catch(e) { if(audioMode==="mic") throw e; $r("recordNotice").textContent="Microfone não autorizado; a captura seguirá sem ele. "+e.message; }
+      const videoStream = inputStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: Number($r("recordFps").value), max: Number($r("recordFps").value) }, width: { ideal: $r("recordOrientation").value==="portrait"?selectedQuality:({480:854,720:1280,1080:1920}[selectedQuality]) }, height: { ideal: $r("recordOrientation").value==="portrait"?({480:854,720:1280,1080:1920}[selectedQuality]):selectedQuality } },
+        audio: audioMode==="system"||audioMode==="system-mic"
+      });
+      const videoTracks=videoStream.getVideoTracks();
+      for(const track of videoTracks)track.addEventListener("ended",()=>{
+        captureEnded=true;
+        if(recorder&&recorder.state!=="inactive")finishRecording();
+        else{clearCapture();start.disabled=true;prepare.disabled=false;lockOptions(false);setStatus("PRONTO","Compartilhamento encerrado");}
+      },{once:true});
+      let audioTracks = ["system","system-mic"].includes(audioMode)?videoStream.getAudioTracks():[];
+      const missing=[];if(["system","system-mic"].includes(audioMode)&&!audioTracks.length)missing.push("áudio da tela indisponível");
+      if (["mic","system-mic"].includes(audioMode)) {
+        try { micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}); audioTracks.push(...micStream.getAudioTracks()); }
+        catch(e) { if(audioMode==="mic")throw e;missing.push("microfone não autorizado"); }
       }
-      capture = new MediaStream(tracks);
-      videoStream.getVideoTracks().forEach(track => track.addEventListener("ended", () => { if(recorder?.state==="recording") finishRecording(); }));
+      if(captureEnded||videoTracks.some(t=>t.readyState==="ended"))throw new Error("Compartilhamento encerrado.");
+      if(audioTracks.length>1){
+        const Audio=window.AudioContext||window.webkitAudioContext;
+        if(!Audio)throw new Error("Este navegador não suporta mixagem de duas fontes.");
+        audioContext=new Audio();await audioContext.resume();
+        const dest=audioContext.createMediaStreamDestination();
+        for(const track of audioTracks)audioContext.createMediaStreamSource(new MediaStream([track])).connect(dest);
+        audioTracks=dest.stream.getAudioTracks();
+      }
+      capture = new MediaStream([...videoTracks,...audioTracks]);
+      $r("cancelRecord").disabled=false;
       const preview=$r("recordPreview"); preview.srcObject=capture; preview.hidden=false; $r("recordPlaceholder").hidden=true;
       start.disabled=false; setStatus("CAPTURA PRONTA","Pronta para gravar");
-      $r("recordNotice").textContent="Captura preparada. O navegador pode não permitir áudio interno em alguns celulares.";
-    } catch(e) { setStatus("INDISPONÍVEL","Falha ao preparar"); $r("recordNotice").textContent="Não foi possível preparar a captura: "+e.message; }
+      $r("recordNotice").textContent="Captura preparada."+ (missing.length?" Atenção: "+missing.join(", ")+".":"");
+    } catch(e) { clearCapture(); nativePrepared=false;window.__nexNativeCapture=null;lockOptions(false);setStatus("INDISPONÍVEL","Falha ao preparar"); $r("recordNotice").textContent="Não foi possível preparar a captura: "+e.message; }
+    finally {operation=false;prepare.disabled=false;}
   });
   function startTimer(){ startedAt=Date.now(); ticker=setInterval(updateTimer,500); }
   function finishRecording(){
     if(!recorder || recorder.state==="inactive") return;
-    recorder.stop();
+    stop.disabled=true;pause.disabled=true;recorder.stop();
   }
   start.addEventListener("click", async () => {
-    if (window.__nexNativeCapture) {
+    if(operation||nativeStarted||recorder)return;
+    operation=true;start.disabled=true;prepare.disabled=true;$r("cancelRecord").disabled=true;
+    if (nativePlugin && window.__nexNativeCapture) {
       try {
         const nativeAudioMode = $r("recordAudio").value;
         if (nativeAudioMode !== "none") {
@@ -385,39 +489,45 @@ window.addEventListener("load",()=>nexSceneEditor.preview());
           if(p?.microphone!=="granted" && p?.microphone?.granted!==true) throw new Error("Permissão de áudio não concedida.");
         }
         const quality=Number($r("recordQuality").value);
-        await nativePlugin.startCapture({audioMode:nativeAudioMode,quality,fps:Number($r("recordFps").value),portrait:$r("recordOrientation").value==="portrait",bitrate:{480:1800,720:3500,1080:6000}[quality],mic:Number($r("micVolume").value),game:Number($r("gameVolume").value)});
+        await nativePlugin.startCapture({audioMode:nativeAudioMode,quality,fps:Number($r("recordFps").value),portrait:$r("recordOrientation").value==="portrait",bitrate:bitrate(),mic:Number($r("micVolume").value),game:Number($r("gameVolume").value)});
         nativePrepared=false; nativeStarted=true;
         start.disabled=true; prepare.disabled=true; stop.disabled=false;
         setStatus("PREPARANDO","Inicializando encoder MP4.");
-      } catch(e){nativePrepared=false;window.__nexNativeCapture=null;start.disabled=true;$r("recordNotice").textContent="Falha ao iniciar: "+e.message;}
+      } catch(e){nativePrepared=false;window.__nexNativeCapture=null;start.disabled=true;prepare.disabled=false;lockOptions(false);$r("recordNotice").textContent="Falha ao iniciar: "+e.message;}
+      finally {operation=false;nexNativeStatus.refresh();}
       return;
     }
-    if(!capture) return;
+    if(!capture){operation=false;prepare.disabled=false;lockOptions(false);return;}
     try {
-      const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
-      const quality = Number($r("recordQuality").value || 720);
-      const recorderOptions = { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: ({480:1800000,720:3500000,1080:6000000}[quality] || 3500000), audioBitsPerSecond: 128000 };
+      const mime = ["video/webm;codecs=vp8,opus","video/webm;codecs=vp9,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+      const recorderOptions = { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: bitrate()*1000, audioBitsPerSecond: 128000 };
       recorder = new MediaRecorder(capture, recorderOptions); chunks=[];
       recorder.ondataavailable = e => { if(e.data?.size) chunks.push(e.data); };
       recorder.onstop = () => {
-        clearInterval(ticker); if (!paused) elapsed += Date.now()-startedAt; updateTimer();
+        clearInterval(ticker); if (!paused) elapsed += Date.now()-startedAt;
         const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
         if(blob.size){ count++; const url=URL.createObjectURL(blob); const item=document.createElement("div"); item.className="record-item";
           const title=document.createElement("b"); title.textContent="Gravação "+count+" · "+formatTime(elapsed);
           const size=document.createElement("small"); size.textContent=(blob.size/1048576).toFixed(1)+" MB";
-          const link=document.createElement("a"); link.href=url; link.download="nexlive-gravacao-"+Date.now()+".webm"; link.className="button secondary"; link.textContent="Baixar vídeo";
-          item.append(title,size,link); $r("recordLibrary").prepend(item); $r("recordCount").textContent=count+" VÍDEO(S)";
+          const link=document.createElement("a"); link.href=url; link.download="nexlive-gravacao-"+Date.now()+(blob.type.includes("mp4")?".mp4":".webm"); link.className="button secondary"; link.textContent="Baixar vídeo";
+          item.append(title,size,link); $r("recordLibrary").querySelector(".empty-record")?.remove();$r("recordLibrary").prepend(item); $r("recordCount").textContent=$r("recordLibrary").querySelectorAll(".record-item").length+" VÍDEO(S)";
         }
         start.disabled=true; pause.disabled=true; stop.disabled=true; prepare.disabled=false; $r("recordLiveIndicator").hidden=true;
-        setStatus("SALVO","Gravação finalizada"); $r("recordNotice").textContent="Vídeo criado em WebM ("+$r("recordQuality").value+"p"+" alvo). A resolução final depende do navegador. Toque em Baixar vídeo para salvar no aparelho.";
-        if(capture){capture.getTracks().forEach(t=>t.stop());capture=null;} $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false;
-        elapsed=0; $r("recordTimer").textContent="00:00"; paused=false;
+        setStatus(blob.size?"SALVO":"ERRO",blob.size?"Gravação finalizada":"Nenhum vídeo foi gerado"); $r("recordNotice").textContent=blob.size?"Vídeo criado em "+(blob.type.includes("mp4")?"MP4":"WebM")+" ("+$r("recordQuality").value+"p"+" alvo). A resolução final depende do navegador. Toque em Baixar vídeo para salvar no aparelho.":"Nenhum dado de vídeo foi recebido. Tente preparar a captura novamente.";
+        clearCapture(); lockOptions(false);chunks=[];recorder=null;pause.textContent="Pausar";
+        $r("recordTimer").textContent=formatTime(elapsed); paused=false;
       };
+      recorder.onerror=()=>{ $r("recordNotice").textContent="Falha no gravador do navegador. O navegador tentará salvar os dados recebidos."; if(recorder?.state!=="inactive")finishRecording(); };
       recorder.start(1000); elapsed=0; paused=false; startTimer(); start.disabled=true; pause.disabled=false; stop.disabled=false; prepare.disabled=true; $r("recordLiveIndicator").hidden=false;
       setStatus("GRAVANDO","Em andamento"); $r("recordNotice").textContent="Gravando. A captura termina se você parar o compartilhamento da tela.";
-    } catch(e){$r("recordNotice").textContent="Não foi possível iniciar a gravação: "+e.message;}
+    } catch(e){clearCapture();recorder=null;prepare.disabled=false;lockOptions(false);$r("recordNotice").textContent="Não foi possível iniciar a gravação: "+e.message;}
+    finally {operation=false;}
   });
-  pause.addEventListener("click",async()=>{if(nativePlugin&&nativeStarted){try{await nativePlugin.pauseCapture({paused:!nativePaused});}catch(e){$r("recordNotice").textContent=e.message;}return;}if(!recorder)return;if(!paused){recorder.pause();elapsed+=Date.now()-startedAt;paused=true;clearInterval(ticker);pause.textContent="Retomar";setStatus("PAUSADO","Em pausa");}else{recorder.resume();paused=false;startTimer();pause.textContent="Pausar";setStatus("GRAVANDO","Em andamento");}});
+  pause.addEventListener("click",async()=>{if(nativePlugin&&nativeStarted){if(operation)return;operation=true;pause.disabled=true;try{const result=await nativePlugin.pauseCapture({paused:!nativePaused});operation=false;nativeControls(result);}catch(e){$r("recordNotice").textContent=e.message;operation=false;pause.disabled=false;}return;}if(!recorder)return;if(!paused){recorder.pause();elapsed+=Date.now()-startedAt;paused=true;clearInterval(ticker);pause.textContent="Retomar";$r("recordLiveIndicator").hidden=true;updateTimer();setStatus("PAUSADO","Em pausa");}else{recorder.resume();paused=false;startTimer();pause.textContent="Pausar";$r("recordLiveIndicator").hidden=false;setStatus("GRAVANDO","Em andamento");}});
+  $("authLogout")?.addEventListener("click",()=>{
+    if(nativePlugin){if(nativeStarted)nativePlugin.stopCapture().catch(()=>{});else if(nativePrepared)$r("cancelRecord").click();}
+    else if(recorder&&recorder.state!=="inactive")finishRecording();else clearCapture();
+  });
   stop.addEventListener("click", async () => {
     if (nativePlugin && nativeStarted) {
       try { stop.disabled = true; await nativePlugin.stopCapture(); }
@@ -487,7 +597,7 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
         try{
           if(video.readyState>=2&&video.videoWidth){
             const ratio=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight));
-            canvas.width=Math.max(1,Math.round(video.videoWidth*ratio));canvas.height=Math.max(1,Math.round(video.videoHeight*ratio));
+            const w=Math.max(1,Math.round(video.videoWidth*ratio)),h=Math.max(1,Math.round(video.videoHeight*ratio));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
             ctx.drawImage(video,0,0,canvas.width,canvas.height);
             const jpeg=canvas.toDataURL("image/jpeg",0.62).split(",")[1];
             await native().sendLocalCameraFrame({jpeg});
@@ -520,10 +630,12 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   function connectSocket() {
     return new Promise((resolve, reject) => {
       try { socket = new WebSocket(signalUrl()); } catch (e) { reject(e); return; }
-      socket.onopen = () => resolve();
+      const current=socket;
+      socket.onopen = () => {if(socket===current)resolve();else reject(new Error("Conexão substituída."));};
       socket.onerror = () => reject(new Error("Não foi possível conectar ao servidor NEXLINK."));
-      socket.onclose = () => { if(socket) status("Sinalização NEXLINK desconectada."); };
+      socket.onclose = () => { if(socket===current){status("Sinalização NEXLINK desconectada.");reject(new Error("Servidor desconectado."));} };
       socket.onmessage = async event => {
+        if(socket!==current)return;
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
         try {
           if (msg.type === "joined") status("Conectado à sala " + room + ". " + (role === "host" ? "Aguardando o segundo celular." : "Aguardando o celular principal."));
@@ -612,16 +724,18 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
     if (!pc || role !== "guest" || !pendingOffer) { stream.getTracks().forEach(t => t.stop()); status("No segundo celular, conecte-se à sala e aguarde o celular principal."); return; }
     if (localStream) localStream.getTracks().forEach(t => t.stop());
     localStream = stream;
-    await pc.setRemoteDescription(pendingOffer);
-    const senders = pc.getSenders();
-    for (const track of stream.getTracks()) {
-      const sender = senders.find(item => item.track && item.track.kind === track.kind) || pc.getTransceivers().find(item => item.receiver.track.kind === track.kind)?.sender;
-      if (sender) await sender.replaceTrack(track);
+    if(pc.signalingState==="stable"&&!pc.remoteDescription)await pc.setRemoteDescription(pendingOffer);
+    for(const transceiver of pc.getTransceivers()){
+      const track=stream.getTracks().find(t=>t.kind===transceiver.receiver.track.kind)||null;
+      transceiver.direction=track?"sendonly":"inactive";
+      await transceiver.sender.replaceTrack(track);
     }
     for (const candidate of pendingCandidates) await pc.addIceCandidate(candidate);
     pendingCandidates = [];
-    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
-    send({ type: "answer", description: pc.localDescription });
+    if(pc.signalingState==="have-remote-offer"){
+      const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+      send({ type: "answer", description: pc.localDescription });
+    }
     status("Enviando vídeo do segundo celular…");
   }
   el("sendCamera").addEventListener("click", async () => {
@@ -653,6 +767,7 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
     el("stopPair").disabled = true; status("Conexão encerrada.");
   });
   ["createRoom","joinRoom"].forEach(id => el(id).addEventListener("click", () => { el("stopPair").disabled = false; }));
+  $("authLogout")?.addEventListener("click",()=>el("stopPair").click());
 })();
 
 
@@ -675,7 +790,7 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
   const STORE = "recordings";
   const library = document.getElementById("recordLibrary");
   const counter = document.getElementById("recordCount");
-  if (!library || !("indexedDB" in window)) return;
+  if (!library || !("indexedDB" in window) || window.Capacitor?.isNativePlatform?.()) return;
   let db;
   const openDB = () => new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -699,16 +814,17 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
     return String(Math.floor(seconds / 60)).padStart(2,"0") + ":" + String(seconds % 60).padStart(2,"0");
   };
   const render = item => {
-    const row = document.createElement("div"); row.className = "record-item"; row.dataset.recordId = item.id;
+    const row = document.createElement("div"); row.className = "record-item"; row.dataset.recordId = item.id;row.dataset.persisted="yes";
     const title = document.createElement("b"); title.textContent = item.name;
     const size = document.createElement("small"); size.textContent = (item.blob.size / 1048576).toFixed(1) + " MB · salvo neste aparelho";
     const download = document.createElement("a"); download.className = "button secondary"; download.textContent = "Baixar vídeo";
-    const url = URL.createObjectURL(item.blob); download.href = url; download.download = item.fileName;
+    let url=null;download.href="#";download.download=item.fileName;
+    download.addEventListener("click",()=>{if(!url){url=URL.createObjectURL(item.blob);download.href=url;} });
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "button ghost"; remove.textContent = "Excluir";
     remove.addEventListener("click", async () => {
       try {
         await transaction("readwrite", store => store.delete(item.id));
-        URL.revokeObjectURL(url); row.remove(); updateCount();
+        if(url)URL.revokeObjectURL(url); row.remove(); updateCount();
         if (!library.querySelector(".record-item")) showEmpty();
       } catch { size.textContent = "Não foi possível excluir este vídeo."; }
     });
@@ -726,9 +842,9 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
   async function load() {
     await openDB();
     const all = await transaction("readonly", store => store.getAll());
-    library.querySelectorAll(".record-item").forEach(x => x.remove());
-    (all || []).sort((a,b) => b.createdAt - a.createdAt).forEach(render);
-    if (!all?.length) showEmpty();
+    if(all?.length)library.querySelector(".empty-record")?.remove();
+    (all || []).sort((a,b) => a.createdAt - b.createdAt).forEach(render);
+    if (!library.querySelector(".record-item")) showEmpty();
     updateCount();
   }
   const observer = new MutationObserver(async mutations => {

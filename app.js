@@ -69,10 +69,6 @@ $("simulate").addEventListener("click", () => {
   if (breakdown) breakdown.textContent = "De " + money(amount) + ": streamer " + money(streamerNet) +
     " · margem bruta prevista NEXLIVE " + money(fee) + ". A tarifa do provedor ainda precisa ser descontada/negociada.";
 });
-const ideas = ["Rumo à vitória: bora subir de rank!","Gameplay insana com a tropa ao vivo!","Desafio de hoje: só vale jogar pra ganhar!"];
-$("aiIdea").addEventListener("click", () => {
-  $("aiResult").textContent = ideas[Math.floor(Math.random()*ideas.length)] + " (sugestão demonstrativa; IA ainda não conectada)";
-});
 $("pet").addEventListener("change", (event) => {
   const pet = event.target.value;
   const faces = {"NEX Roxinho":"◕‿◕","NEX Azul":"(•‿•)","NEX Gatinho":"ฅ^•ﻌ•^ฅ","NEX Robô":"[ o_o ]"};
@@ -550,43 +546,109 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
   render();
 })();
 
-// NEX AI — chamada ao endpoint seguro do Supabase (a chave da OpenAI fica somente no servidor).
+// NEX AI: local streamer guidance (rule-based, no model or API required).
+function nexLocalAnswer(question, context = {}) {
+  const q = String(question || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const resolution = context.quality === "1080" ? "1080p" : "720p";
+  const answers = [
+    {pattern:/\b(titulo|titulos|nome da live|ideia|ideias|descricao|conteudo|legenda)\b/, reply: () => {
+      const game = ["free fire","fortnite","minecraft","roblox","valorant","cod mobile","pubg","gta","fifa","efootball"].find(name => q.includes(name));
+      const subject = game ? game.toUpperCase() : "Gameplay";
+      return "Aqui vão três títulos para sua live:\n1. "+subject+" AO VIVO | Rumo à vitória!\n2. "+subject+" com a tropa — bora jogar?\n3. Desafio do dia | Até onde conseguimos chegar?\nDica: inclua o objetivo da live e evite prometer algo que não vai acontecer.";
+    }},
+    {pattern:/\b(rtmp|rtmps|chave|twitch|kick|tiktok|youtube|multistream|plataformas?)\b/, reply: () => "Abra o painel de transmissão da plataforma, copie o endereço RTMP/RTMPS e a chave privada para o NEXLIVE. Não compartilhe a chave no chat. Nesta versão, o botão de validação só verifica o formato dos campos; a transmissão real ainda não está integrada. Para várias plataformas, será necessário um encoder e destinos ativos."},
+    {pattern:/\b(microfone|mic|audio|som|voz|eco|mixer)\b/, reply: () => "1. Confira a permissão de microfone nas configurações do Android.\n2. Feche apps que estejam usando o microfone e faça uma gravação curta.\n3. Se usar o mixer, mantenha a voz mais alta que o jogo; os controles atuais são de interface.\n4. O áudio interno depende do Android, do jogo e da implementação da captura. Não aumente o volume para compensar uma fonte sem sinal."},
+    {pattern:/\b(gravacao|gravacoes|gravar|gravei|mp4|galeria|video salvo|captura)\b/, reply: () => "Na aba Gravação, sua qualidade selecionada é "+resolution+" a 30 FPS. Para testar, escolha 720p, selecione o áudio necessário, toque em Preparar captura e confirme a autorização do Android. Grave alguns segundos, finalize e confira se o vídeo aparece na biblioteca ou galeria. A captura e o áudio dependem do aparelho e do modo disponível."},
+    {pattern:/\b(fps|travando|trava|travamento|lag|otimizar|otimizacao|desempenho|pesado|resolucao|qualidade|bitrate|esquentando|aquecendo|lento|delay)\b/, reply: () => "Comece por 720p e 30 FPS para reduzir o esforço do aparelho. Feche sobreposições e apps desnecessários, reduza os gráficos do jogo e teste a temperatura e estabilidade. Para uma transmissão real, um ponto de partida é H.264 a 2.500–4.000 kbps, ajustado ao upload e à plataforma. A versão atual do NEXLIVE ainda não envia vídeo ao RTMP: essa é uma recomendação de configuração, não uma alteração automática."},
+    {pattern:/\b(internet|wifi|wi-fi|conexao|rede|upload|desconectando|ping)\b/, reply: () => "Teste a velocidade de upload e a estabilidade da rede antes da live. Use Wi-Fi estável perto do roteador, evite downloads em paralelo e deixe margem entre seu upload disponível e o bitrate escolhido. Se houver travamentos, reduza resolução e bitrate. O NEXLIVE não mede sua rede automaticamente nesta aba."},
+    {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A fonte WebRTC ainda não está integrada ao envio ao vivo. Não compartilhe o código da sala publicamente."},
+    {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. As cenas e fontes existentes são uma prévia; verifique a integração real antes de transmitir."},
+    {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 0% até R$ 5 e 2% acima de R$ 5, antes de eventuais custos do provedor. A carteira atual é demonstrativa: ainda não recebe pagamentos nem permite saques reais. Nunca envie dados bancários ou sua chave Pix neste chat."},
+    {pattern:/\b(oi|ola|opa|bom dia|boa tarde|boa noite|ajuda)\b/, reply: () => "Olá! Sou o guia local do NEXLIVE. Posso ajudar com FPS, qualidade, gravação, áudio, conexão, RTMP, câmera, cenas e títulos. Conte qual é o seu objetivo ou problema."}
+  ];
+  const found = answers.find(entry => entry.pattern.test(q));
+  return found ? found.reply() : "Ainda não reconheci essa dúvida no guia local. Posso ajudar com FPS, gravação, áudio, internet, RTMP, câmera, cenas ou títulos. Descreva o que está tentando fazer. Para perguntas abertas, a IA online requer o servidor configurado.";
+}
+
 (() => {
-  const ask = document.getElementById("nexAiAsk");
+  const form = document.getElementById("nexAiForm");
+  const chat = document.getElementById("nexAiChat");
   const prompt = document.getElementById("nexAiPrompt");
-  const output = document.getElementById("aiResult");
-  if (!ask || !prompt || !output) return;
-  const projectUrl = "https://aanvpmywpbcobcdixggi.supabase.co";
-  const publishableKey = "sb_publishable_88ALYbwS37zhsyosuF8VNw_W1mMW_am";
-  ask.addEventListener("click", async () => {
-    const question = prompt.value.trim();
-    if (!question) { output.textContent = "Escreva uma pergunta para a NEX AI."; return; }
-    ask.disabled = true;
-    output.textContent = "NEX AI está pensando…";
+  const ask = document.getElementById("nexAiAsk");
+  const clear = document.getElementById("nexAiClear");
+  const mode = document.getElementById("nexAiMode");
+  const status = document.getElementById("aiResult");
+  if (!form || !chat || !prompt || !ask || !clear || !mode || !status) return;
+  const suggestions = Array.from(document.querySelectorAll("[data-ai-question]"));
+  const intro = chat.firstElementChild.cloneNode(true);
+  let busy = false;
+  function append(role, message, source) {
+    const item = document.createElement("div");
+    item.className = "nex-ai-message " + role;
+    const name = document.createElement("b"); name.textContent = source;
+    const paragraph = document.createElement("p"); paragraph.textContent = message;
+    item.append(name, paragraph); chat.append(item);
+    while (chat.children.length > 41) chat.firstElementChild.remove();
+    chat.scrollTop = chat.scrollHeight;
+  }
+  function setBusy(value) {
+    busy = value; ask.disabled = value; clear.disabled = value; mode.disabled = value;
+    suggestions.forEach(button => { button.disabled = value; });
+    ask.textContent = value ? "Aguarde…" : "Enviar mensagem";
+    chat.setAttribute("aria-busy", String(value));
+  }
+  function updateMode() {
+    const cloud = mode.value === "cloud";
+    document.getElementById("aiModeStatus").textContent = cloud ? "IA ONLINE" : "GUIA LOCAL";
+    document.getElementById("aiModeNote").textContent = cloud
+      ? "Suas mensagens serão enviadas ao serviço NEX AI no Supabase. Requer internet, login e uma função de IA publicada e configurada."
+      : "Respostas por regras, sem enviar suas perguntas a um servidor. Não é um modelo de IA generativa.";
+    status.textContent = "";
+  }
+  mode.addEventListener("change", updateMode);
+  clear.addEventListener("click", () => {
+    chat.replaceChildren(intro.cloneNode(true)); status.textContent = ""; prompt.value = ""; prompt.focus();
+  });
+  suggestions.forEach(button => button.addEventListener("click", () => {
+    if (busy) return;
+    prompt.value = button.dataset.aiQuestion; form.requestSubmit();
+  }));
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy) return;
+    const question = prompt.value.trim().slice(0, 1200);
+    if (!question) { status.textContent = "Escreva uma pergunta."; return; }
+    const context = { quality: document.getElementById("recordQuality")?.value };
+    append("user", question, "Você"); prompt.value = ""; status.textContent = "";
+    if (mode.value !== "cloud") {
+      append("assistant", nexLocalAnswer(question, context), "NEX AI · guia local"); return;
+    }
+    setBusy(true); status.textContent = "Consultando a IA online…";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
+      const config = window.NEXLIVE_AUTH_CONFIG || {};
+      if (!config.supabaseUrl || !config.supabaseAnonKey) throw new Error("Serviço não configurado.");
       const accessToken = await window.NEXLIVE_AUTH?.getAccessToken?.();
-      if (!accessToken) throw new Error("Entre na sua conta NEXLIVE para conversar com a NEX AI.");
-      const response = await fetch(projectUrl + "/functions/v1/nex-ai", {
+      if (!accessToken) throw new Error("Entre novamente na sua conta.");
+      const response = await fetch(config.supabaseUrl.replace(/\/$/, "") + "/functions/v1/nex-ai", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": publishableKey,
-          "Authorization": "Bearer " + accessToken
-        },
-        body: JSON.stringify({ message: question })
+        headers: { "Content-Type": "application/json", "apikey": config.supabaseAnonKey, "Authorization": "Bearer " + accessToken },
+        body: JSON.stringify({message: question}), signal: controller.signal
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 401) throw new Error("Sua sessão expirou. Entre novamente no NEXLIVE.");
-        if (response.status === 404) throw new Error("A função NEX AI ainda não foi publicada no Supabase.");
-        if (response.status === 503) throw new Error("Falta configurar OPENAI_API_KEY nos Secrets do Supabase.");
-        throw new Error(data.error || data.message || "Erro " + response.status + " ao consultar a NEX AI.");
+      if (!response.ok || typeof data.reply !== "string" || !data.reply.trim()) {
+        const reason = {401:"Sessão inválida.",404:"Função online não publicada.",429:"Limite de solicitações atingido.",503:"Serviço de IA não configurado."}[response.status];
+        throw new Error(reason || "Serviço online indisponível.");
       }
-      output.textContent = data.reply || "A NEX AI não retornou uma resposta.";
+      append("assistant", data.reply.trim(), "NEX AI · online");
+      status.textContent = "";
     } catch (error) {
-      output.textContent = error.message.includes("Failed to fetch")
-        ? "Não foi possível conectar ao servidor. Confira sua internet e se a função NEX AI foi publicada."
-        : error.message;
-    } finally { ask.disabled = false; }
+      status.textContent = "IA online indisponível. Resposta do guia local exibida.";
+      append("assistant", nexLocalAnswer(question, context), "NEX AI · guia local");
+    } finally {
+      clearTimeout(timeout); setBusy(false);
+    }
   });
+  updateMode();
 })();

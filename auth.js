@@ -90,6 +90,7 @@
     if (event === "SIGNED_OUT") { document.body.classList.remove("nexlive-authenticated"); window.dispatchEvent(new CustomEvent("nexlive-auth-user", {detail:null})); gate.hidden = false; const logout = $("authLogout"); if (logout) logout.hidden = true; switchMode("login"); }
   });
   window.NEXLIVE_AUTH = {
+    getCommunityClient: () => client,
     getIdentity: async () => {
       const { data, error } = await client.auth.getSession();
       if (error) throw error;

@@ -46,6 +46,8 @@ jobs:
           node --check auth.js
           node --check nex-pet.js
           node --check server/index.js
+          node scripts/test-areas.js
+          node scripts/test-community.js
 
       - name: Install dependencies
         run: npm install

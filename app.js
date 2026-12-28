@@ -1430,3 +1430,194 @@ function nexLocalAnswer(question, context = {}) {
   const initGen=generation;
   window.NEXLIVE_AUTH?.getIdentity?.().then(identity=>{if(initGen===generation)resetUser(identity?.userId||null);}).catch(()=>{});
 })();
+
+// NEXLIVE community: authenticated persistent rooms and server-managed membership badges.
+(() => {
+  const community=$("tab-community"),plans=$("tab-plans");
+  if(!community||!plans)return;
+  const list=$("communityMessages"),input=$("communityInput"),send=$("communitySend"),status=$("communityStatus"),connection=$("communityConnection");
+  const rooms={general:"# Geral",help:"# Dicas e ajuda",squad:"# Procurar squad"};
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const limit=60,refreshMs=30000;
+  let userId=null,room="general",generation=0,channel=null,interval=null,timer=null,reading=false,dirty=false,realtime=false,sending=false,reportTarget=null,reporting=false,muted=new Set(),rows=[],members=new Map(),pending=null,planGen=0,planBusy=false;
+  const client=()=>window.NEXLIVE_AUTH?.getCommunityClient?.();
+  const active=()=>!!userId&&!community.hidden&&!document.hidden;
+  const planActive=()=>!!userId&&!plans.hidden&&!document.hidden;
+  const mutedKey=()=>userId?"nexlive.community.muted.v1."+userId:null;
+  const isCurrent=(gen)=>gen===generation&&active();
+  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+  const errorLabel=e=>e?.code==="P0001"?"Aguarde alguns segundos antes de enviar outra mensagem.":e?.code==="23505"?"Este registro já existe.":e?.code==="42501"?"Ação não permitida para esta conta.":"Não foi possível concluir. Confira a conexão e tente novamente.";
+  const membership=row=>({plan:["pro","ultra"].includes(row?.plan)?row.plan:"free",verified:row?.verified===true});
+  const setStatus=t=>status.textContent=t;
+  function controls(){
+    const allowed=active()&&!!client();input.disabled=!allowed||sending;send.disabled=!allowed||sending||!input.value.trim();
+    $("communityRefresh").disabled=!allowed;
+    $("communityUnmute").hidden=!muted.size;
+    $("communityReportConfirm").disabled=reporting||!allowed||!reportTarget;
+    $("plansRefresh").disabled=!planActive()||planBusy;
+  }
+  function count(){ $("communityCount").textContent=input.value.length+"/500";controls(); }
+  function saveMuted(){try{if(mutedKey())localStorage.setItem(mutedKey(),JSON.stringify([...muted]));}catch{}}
+  function stop(){
+    generation++;reading=false;dirty=false;realtime=false;sending=false;reporting=false;reportTarget=null;pending=null;
+    if(timer!==null)clearTimeout(timer);timer=null;
+    if(interval!==null)clearInterval(interval);interval=null;
+    const old=channel;channel=null;
+    if(old){try{Promise.resolve(client()?.removeChannel(old)).catch(()=>{});}catch{}}
+    $("communityReportBox").hidden=true;
+    connection.textContent="OFFLINE";controls();
+  }
+  function resetUser(id){
+    const next=typeof id==="string"&&uuid.test(id)?id:null;
+    if(next===userId)return;
+    stop();planGen++;planBusy=false;userId=next;muted=new Set();rows=[];members=new Map();input.value="";
+    try{const saved=JSON.parse(localStorage.getItem(mutedKey())||"[]");if(Array.isArray(saved))muted=new Set(saved.filter(v=>typeof v==="string"&&uuid.test(v)).slice(0,200));}catch{}
+    list.replaceChildren(el("p","muted",next?"Abra a comunidade para conversar.":"Entre na sua conta para conversar."));
+    $("currentPlan").textContent="—";$("currentVerification").textContent="Verificação não consultada";
+    setStatus(next?"Aguardando conexão.":"Entre na sua conta para conversar.");
+    count();sync();
+  }
+  function badge(parent,member){
+    if(member?.plan==="pro")parent.append(el("span","member-badge pro-badge","PRO"));
+    if(member?.plan==="ultra")parent.append(el("span","member-badge ultra-badge","ULTRA"));
+    if(member?.verified){const n=el("span","member-badge verified-badge","✓");n.title="Perfil verificado pela administração";n.setAttribute("aria-label","Perfil verificado");parent.append(n);}
+  }
+  function validRow(row){return row&&uuid.test(row.id||"")&&uuid.test(row.sender_id||"")&&row.room===room&&typeof row.nickname==="string"&&typeof row.body==="string"&&typeof row.created_at==="string"&&Number.isFinite(Date.parse(row.created_at));}
+  function action(text,fn){const b=el("button","",text);b.type="button";b.addEventListener("click",fn);return b;}
+  function render(){
+    const nearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<100,wasEmpty=!list.querySelector(".community-message");
+    const visible=rows.filter(r=>!r.removed&&!muted.has(r.sender_id));
+    const fragment=document.createDocumentFragment();
+    if(!visible.length)fragment.append(el("p","muted","Nenhuma mensagem visível ainda. Puxe um papo!"));
+    for(const row of visible){
+      const mine=row.sender_id===userId,article=el("article","community-message"+(mine?" mine":""));
+      const initial=Array.from(row.nickname.trim())[0]||"N";
+      const avatar=el("span","community-avatar",initial.toUpperCase());avatar.setAttribute("aria-hidden","true");
+      const content=el("div","community-message-content"),head=el("div","community-message-head");
+      const name=el("span","community-message-name",row.nickname+(mine?" (você)":" · "+row.sender_id.slice(0,6)));
+      head.append(name);badge(head,members.get(row.sender_id));
+      head.append(el("time","community-message-time",new Date(row.created_at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})));
+      const body=el("p","",row.body),actions=el("div","community-message-actions");
+      if(mine)actions.append(action("Apagar",()=>removeMessage(row)));
+      else{
+        actions.append(action("Silenciar",()=>{if(muted.size>=200){setStatus("Limite de 200 silenciados. Limpe a lista antes de adicionar novos.");return;}muted.add(row.sender_id);saveMuted();render();controls();setStatus("Membro silenciado neste aparelho.");}));
+        actions.append(action("Denunciar",()=>{reportTarget=row.id;$("communityReportBox").hidden=false;$("communityReportReason").value="spam";$("communityReportReason").focus();controls();}));
+      }
+      content.append(head,body,actions);article.append(avatar,content);fragment.append(article);
+    }
+    list.replaceChildren(fragment);if(nearBottom||wasEmpty)list.scrollTop=list.scrollHeight;
+    controls();
+  }
+  async function loadMembership(ids,db){
+    const unique=[...new Set(ids.filter(id=>uuid.test(id)))].slice(0,limit+1);
+    if(!unique.length)return new Map();
+    const {data,error}=await db.from("community_memberships").select("user_id,plan,verified").in("user_id",unique);
+    if(error)throw error;
+    return new Map((data||[]).map(row=>[row.user_id,membership(row)]));
+  }
+  async function refresh(){
+    if(!active()||!client())return;
+    if(reading){dirty=true;return;}
+    reading=true;const gen=generation,db=client(),selectedRoom=room;
+    try{
+      const {data,error}=await db.from("community_messages").select("id,room,sender_id,nickname,body,removed,created_at").eq("room",selectedRoom).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit);
+      if(error)throw error;if(!isCurrent(gen))return;
+      const next=(data||[]).filter(validRow).reverse();
+      let badges=new Map();
+      try{badges=await loadMembership(next.map(row=>row.sender_id),db);}catch{/* do not show stale or unverified badges */}
+      if(!isCurrent(gen))return;
+      rows=next;members=badges;render();
+      if(!realtime)connection.textContent="SINCRONIZANDO";
+      if(!sending)setStatus("Últimas "+limit+" mensagens da sala. "+(realtime?"Conectado em tempo real.":"Atualização automática."));
+    }catch(e){if(isCurrent(gen)){connection.textContent="SEM CONEXÃO";setStatus(errorLabel(e));}}
+    finally{if(gen===generation){reading=false;if(dirty){dirty=false;schedule();}}}
+  }
+  function schedule(){if(!active()||timer!==null)return;timer=setTimeout(()=>{timer=null;refresh();},350);}
+  function start(){
+    if(!active()||!client()||channel||interval!==null)return;
+    const gen=generation,db=client(),selectedRoom=room;
+    connection.textContent="CONECTANDO";setStatus("Carregando conversa…");
+    try{
+      channel=db.channel("community-"+selectedRoom+"-"+gen)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"community_messages",filter:"room=eq."+selectedRoom},()=>{if(isCurrent(gen))schedule();})
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"community_messages",filter:"room=eq."+selectedRoom},()=>{if(isCurrent(gen))schedule();})
+      .subscribe(state=>{if(!isCurrent(gen))return;realtime=state==="SUBSCRIBED";connection.textContent=realtime?"ONLINE":"SINCRONIZANDO";if(realtime)schedule();});
+    }catch{channel=null;}
+    interval=setInterval(()=>{if(active())refresh();},refreshMs);
+    refresh();controls();
+  }
+  async function refreshPlan(){
+    if(!planActive()||!client()||planBusy)return;
+    const gen=++planGen,id=userId;planBusy=true;controls();
+    $("plansStatus").textContent="Consultando seu plano…";
+    try{
+      const badges=await loadMembership([id],client());
+      if(gen!==planGen||id!==userId||!planActive())return;
+      const value=badges.get(id)||membership(null);
+      $("currentPlan").textContent=value.plan==="free"?"Grátis":value.plan==="pro"?"Pro":"Ultra";
+      $("currentVerification").textContent=value.verified?"✓ Perfil verificado":"Perfil não verificado";
+      $("plansStatus").textContent="Preços e benefícios premium serão definidos antes de habilitar compras. O acesso gratuito continua disponível.";
+    }catch{if(gen===planGen){$("currentPlan").textContent="—";$("currentVerification").textContent="Verificação indisponível";$("plansStatus").textContent="Não foi possível consultar o plano. Tente atualizar."}}
+    finally{if(gen===planGen){planBusy=false;controls();}}
+  }
+  function sync(){
+    if(active())start();else if(channel||interval!==null)stop();
+    if(planActive())refreshPlan();else if(planBusy){planGen++;planBusy=false;}
+    controls();
+  }
+  document.querySelectorAll("[data-community-room]").forEach(button=>button.addEventListener("click",()=>{
+    const next=button.dataset.communityRoom;if(!Object.hasOwn(rooms,next)||next===room)return;
+    stop();room=next;rows=[];members=new Map();input.value="";count();$("communityRoomTitle").textContent=rooms[room];
+    document.querySelectorAll("[data-community-room]").forEach(b=>{b.classList.toggle("active",b===button);b.setAttribute("aria-pressed",String(b===button));});
+    list.replaceChildren(el("p","muted","Carregando sala…"));sync();
+  }));
+  input.addEventListener("input",count);
+  $("communityForm").addEventListener("submit",async event=>{
+    event.preventDefault();if(!active()||sending||!client())return;
+    const body=input.value.trim();if(!body||Array.from(body).length>500)return;
+    if(!crypto.randomUUID){setStatus("Este aparelho não oferece identificadores seguros.");return;}
+    const gen=generation,db=client(),id=userId,selectedRoom=room;
+    if(!pending||pending.body!==body||pending.room!==room)pending={id:crypto.randomUUID(),body,room};
+    const reference=pending.id;sending=true;controls();setStatus("Enviando…");
+    try{
+      const {error}=await db.from("community_messages").insert({id:reference,room:selectedRoom,body});
+      if(error){
+        if(error.code!=="23505")throw error;
+        const {data,error:lookupError}=await db.from("community_messages").select("id,sender_id,room,body,removed").eq("id",reference).maybeSingle();
+        if(lookupError||data?.sender_id!==id||data?.room!==selectedRoom||data?.body!==body||data?.removed)throw error;
+      }
+      if(!isCurrent(gen))return;pending=null;input.value="";count();setStatus("Mensagem enviada.");schedule();
+    }catch(e){if(isCurrent(gen)){setStatus(errorLabel(e));if(e?.code==="P0001")pending=null;}}
+    finally{if(gen===generation){sending=false;controls();}}
+  });
+  async function removeMessage(row){
+    if(!active()||row.sender_id!==userId||!window.confirm("Apagar esta mensagem para todos?"))return;
+    const gen=generation;
+    try{
+      const {data,error}=await client().from("community_messages").update({removed:true}).eq("id",row.id).select("id").maybeSingle();
+      if(error||!data)throw error||new Error();
+      if(!isCurrent(gen))return;rows=rows.filter(r=>r.id!==row.id);render();schedule();setStatus("Mensagem apagada.");
+    }catch(e){if(isCurrent(gen))setStatus(errorLabel(e));}
+  }
+  $("communityReportCancel").addEventListener("click",()=>{if(reporting)return;reportTarget=null;$("communityReportBox").hidden=true;controls();});
+  $("communityReportConfirm").addEventListener("click",async()=>{
+    if(!active()||reporting||!reportTarget)return;
+    const gen=generation,target=reportTarget,reason=$("communityReportReason").value;
+    if(!["spam","harassment","privacy","other"].includes(reason))return;
+    reporting=true;controls();
+    try{
+      const {error}=await client().from("community_reports").insert({message_id:target,reason});
+      if(error&&error.code!=="23505")throw error;
+      if(isCurrent(gen)){setStatus(error?"Você já denunciou esta mensagem.":"Denúncia registrada para análise da equipe.");reportTarget=null;$("communityReportBox").hidden=true;}
+    }catch(e){if(isCurrent(gen))setStatus(errorLabel(e));}
+    finally{if(gen===generation){reporting=false;controls();}}
+  });
+  $("communityUnmute").addEventListener("click",()=>{if(!window.confirm("Voltar a mostrar mensagens de todos os membros silenciados?"))return;muted.clear();saveMuted();render();setStatus("Membros desbloqueados neste aparelho.");});
+  $("communityRefresh").addEventListener("click",()=>refresh());$("plansRefresh").addEventListener("click",()=>refreshPlan());
+  const observer=new MutationObserver(sync);observer.observe(community,{attributes:true,attributeFilter:["hidden"]});observer.observe(plans,{attributes:true,attributeFilter:["hidden"]});
+  document.addEventListener("visibilitychange",sync);
+  window.addEventListener("nexlive-auth-user",event=>resetUser(event.detail));
+  $("authLogout")?.addEventListener("click",()=>resetUser(null));
+  controls();
+  const initGen=generation;window.NEXLIVE_AUTH?.getIdentity?.().then(identity=>{if(initGen===generation)resetUser(identity?.userId||null);}).catch(()=>{});
+})();

@@ -118,3 +118,52 @@
 #pagnovoHistoryList .demo-ledger-row span{flex:1;min-width:120px;overflow-wrap:anywhere}
 #pagnovoHistoryList .demo-ledger-row button{flex-basis:100%;margin-top:3px}
 #pagnovoHistoryList,#demoLedgerList{max-height:340px;overflow-y:auto;overscroll-behavior:contain}
+/* NEXLIVE Community and membership areas, matching the studio's existing palette. */
+@media(min-width:1150px){.area-menu{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.community-panel,.plans-panel{max-width:100%;width:100%;min-width:0}
+.community-subtitle{margin:4px 0 0}
+.community-rooms{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0 12px}
+.community-rooms .button{flex:1;min-width:98px;font-size:12px;padding:10px 8px}
+.community-rooms .active{border-color:#a78bfa;background:linear-gradient(120deg,#33205c,#172b3b);color:#fff}
+.community-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;color:var(--cyan);font-weight:800;font-size:13px}
+.community-toolbar>span{margin-right:auto}
+.community-toolbar .button{padding:7px 10px;font-size:11px}
+.community-messages{height:min(440px,58vh);min-height:230px;overflow-y:auto;overscroll-behavior:contain;background:#0b0b17;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.community-messages>.muted{margin:auto;text-align:center}
+.community-message{display:flex;gap:9px;min-width:0}
+.community-avatar{width:32px;height:32px;border-radius:11px;background:#352754;color:#d4c3ff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.community-message.mine .community-avatar{background:#194653;color:#9eefff}
+.community-message-content{min-width:0;flex:1;border-bottom:1px solid #22223a;padding-bottom:9px}
+.community-message-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;line-height:1.4}
+.community-message-name{font-weight:800;color:#fff;overflow-wrap:anywhere}
+.community-message-time{color:var(--muted);font-size:10px;margin-left:auto}
+.community-message-content p{font-size:14px;line-height:1.5;margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.community-message-actions{display:flex;gap:9px;flex-wrap:wrap}
+.community-message-actions button{border:0;background:none;color:#a8a4c5;font:inherit;font-size:10px;padding:6px 0;cursor:pointer}
+.community-message-actions button:hover,.community-message-actions button:focus-visible{color:var(--cyan)}
+.community-compose{margin-top:14px}
+.community-compose textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:60px;border:1px solid #41415b;border-radius:12px;background:#0d0d1b;color:#fff;font:inherit;padding:11px;margin-top:6px}
+.community-compose-bar{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.community-compose-bar .button{min-width:110px}
+.community-rules,.community-report{border-top:1px solid var(--line);padding:12px 0;margin:12px 0;color:var(--muted);font-size:12px}
+.community-report[hidden],#communityUnmute[hidden]{display:none!important}
+.community-report{background:#151425;border-radius:12px;padding:12px}
+.community-rules summary{cursor:pointer;font-weight:700;color:#e7dfff}
+.member-badge{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:3px 6px;font-size:10px;font-weight:900;line-height:1.2;white-space:nowrap;flex-shrink:0}
+.pro-badge{background:#3b2467;color:#e7d7ff;border:1px solid #8b5cf6}
+.ultra-badge{background:#5a3e17;color:#ffe2aa;border:1px solid #eab85a}
+.verified-badge{background:#167bc7;color:#fff;border-radius:50%;width:18px;height:18px;padding:0;font-size:12px}
+.current-membership{border:1px solid #514075;background:#161329;padding:16px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:15px 0;flex-wrap:wrap}
+.current-membership strong{display:block;font-size:22px;margin-top:4px}
+.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.plan-card{background:#111121;border:1px solid var(--line);border-radius:14px;padding:17px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0}
+.plan-card h4,.community-verification h4{margin:0;font-size:16px}
+.plan-card .plan-price{font-weight:800;font-size:19px;margin:0;color:#fff}
+.plan-card ul{font-size:13px;color:var(--muted);padding-left:17px;line-height:1.6;margin:0}
+.plan-card .plan-note{margin-top:auto;color:var(--muted);font-size:11px}
+.plan-mark{font-weight:900;color:#9ca3af;border:1px solid #606078;border-radius:7px;padding:5px 9px}
+.plan-card.plan-pro{border-color:#7950c2}
+.plan-card.plan-ultra{border-color:#a77b37}
+.community-verification{display:flex;align-items:flex-start;gap:10px;background:#0e1727;border:1px solid #28436c;border-radius:12px;margin:15px 0;padding:14px}
+.community-verification p{margin:5px 0 0}
+@media(max-width:760px){.plan-grid{grid-template-columns:1fr}.community-messages{height:46vh}.community-rooms .button{min-width:0;flex:1 1 30%;font-size:11px}}

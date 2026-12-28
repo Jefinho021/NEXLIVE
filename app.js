@@ -8,7 +8,7 @@ $("checkStream").addEventListener("click", () => {
     : "Informe um endereço RTMP/RTMPS válido e a chave de transmissão.";
 });
 
-// NEXLIVE Multistream: seleção local de destinos e cadastro visual de RTMP personalizado.
+// NEXLIVE Multistream: destinations with private keys held only in memory.
 (() => {
   const checks = [...document.querySelectorAll(".destination-check")];
   const summary = $("destinationSummary");
@@ -19,19 +19,19 @@ $("checkStream").addEventListener("click", () => {
     if (Array.isArray(saved)) checks.forEach(x => { x.checked = saved.includes(x.value); });
   } catch {}
   function updateSummary() {
-    const selected = checks.filter(x => x.checked).map(x => x.value).concat(custom.map(x => x.name));
+    const selected = checks.filter(x => x.checked).map(x => x.value);
+    const extraNames=custom.map(x=>x.name);
     try { localStorage.setItem(storageKey, JSON.stringify(checks.filter(x => x.checked).map(x => x.value))); } catch {}
-    summary.textContent = selected.length
-      ? selected.length + " destino(s) selecionado(s): " + selected.join(", ") + ". Seleções salvas neste aparelho; chaves RTMP não são armazenadas."
-      : "Nenhuma plataforma selecionada.";
+    summary.textContent = (selected.length ? "Planejamento: "+selected.join(", ")+". " : "")+"Destinos adicionais para a próxima live: "+(extraNames.join(", ")||"nenhum")+". Chaves ficam apenas nesta sessão.";
   }
   checks.forEach(x => x.addEventListener("change", updateSummary));
   $("addCustomDestination").addEventListener("click", () => {
     const name = $("customPlatformName").value.trim();
     const url = $("customPlatformUrl").value.trim();
     const key = $("customPlatformKey").value.trim();
-    if (!name || !/^rtmps?:\/\//i.test(url) || !key) {
-      $("customDestinationList").textContent = "Informe nome, endereço RTMP/RTMPS válido e chave.";
+    if (custom.length>=2) { summary.textContent="Limite: dois destinos adicionais, além do principal."; return; }
+    if (!name || !/^rtmps?:\/\/[^\s/]+\/[^\s]+$/i.test(url) || !key || /\s/.test(key)) {
+      summary.textContent = "Informe nome, endereço RTMP/RTMPS válido e chave.";
       return;
     }
     custom.push({ name, url, key });
@@ -51,6 +51,8 @@ $("checkStream").addEventListener("click", () => {
     $("customPlatformName").value = ""; $("customPlatformUrl").value = ""; $("customPlatformKey").value = "";
     updateSummary();
   });
+  $("authLogout")?.addEventListener("click",()=>{custom.length=0;$("customDestinationList").replaceChildren();$("customPlatformKey").value="";$("streamKey").value="";updateSummary();});
+  window.nexExtraEndpoints=()=>custom.map(x=>x.url.replace(/\/+$/,"")+"/"+x.key.replace(/^\/+/,""));
   updateSummary();
 })();
 // 2% on every new donation; split using integer cents and round to the nearest cent.
@@ -145,6 +147,8 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
     el("liveActualBitrate").textContent = status.live && status.busy ? Math.round((status.bitrate || 0)/1000)+" kbps" : "—";
     el("liveDropped").textContent = status.live && status.busy ? String(status.droppedFrames || 0) : "—";
     el("liveResolution").textContent = status.live && status.busy && status.width ? status.width+"×"+status.height : "—";
+    el("lanPrepare").disabled=!!status.busy;el("lanEnabled").disabled=!!status.busy;
+    el("multiStates").textContent=status.live&&status.busy&&Array.isArray(status.destinations)?status.destinations.map((d,i)=>"Destino "+(i+1)+": "+d).join(" · "):"";
     el("cameraState").textContent=status.live&&status.busy ? "Facecam: "+(status.cameraState||"aguardando") : "Câmera inativa.";
     if(status.scene && status.live && status.busy) el("sceneStatus").textContent="Cena no compositor: "+status.scene;
     if (status.live || status.busy) el("liveDetails").textContent = status.message || "";
@@ -183,10 +187,15 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
         if (result?.microphone !== "granted" && result?.microphone?.granted !== true) throw new Error("Permissão de áudio não concedida.");
       }
       if(imageLoading) throw new Error("Aguarde o processamento da imagem.");
+      const localLink=el("lanEnabled").checked?el("lanHostCode").value:"";
+      if(el("lanEnabled").checked&&!localLink)throw new Error("Gere o código NEXLINK primeiro.");
+      if(localLink&&el("liveFacecam").checked)throw new Error("Escolha a câmera do NEXLINK ou a frontal local.");
+      const extraUrls=window.nexExtraEndpoints?.()||[];
+      if(extraUrls.length&&new Set([url,...extraUrls]).size!==extraUrls.length+1)throw new Error("Não repita destinos RTMP.");
       if(el("liveFacecam").checked) {const p=await native().requestPermissions({permissions:["camera"]});if(p?.camera!=="granted")throw new Error("Permissão de câmera não concedida.");}
       const permission = await native().requestCapturePermission();
       if (!permission.granted) throw new Error("Captura não autorizada.");
-      await native().startLive({url,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:el("liveRecordTogether").checked,...volume(),...composition()});
+      await native().startLive({url,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:el("liveRecordTogether").checked,localLink,extraUrls,...volume(),...composition()});
       el("liveDetails").textContent = "Preparando o encoder; aguarde a confirmação do servidor.";
     } catch (e) { el("streamMessage").textContent = e.message || "Falha ao iniciar a live."; }
     finally { pending = false; await refresh(); button.disabled = !!(snapshot?.busy && !snapshot?.live); }
@@ -355,6 +364,62 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   panel.classList.add("active");
 }));
 
+
+// NEXLINK native Wi-Fi guest: video frames only, encrypted in the Android plugin.
+(() => {
+  const el=id=>document.getElementById(id);
+  const native=()=>window.Capacitor?.isNativePlatform?.()&&window.Capacitor?.Plugins?.NexCapture;
+  let media=null, running=false, timer=null, wake=null, generation=0;
+  const say=msg=>el("lanState").textContent=msg;
+  async function stop(message="Câmera desconectada.") {
+    generation++;running=false;clearTimeout(timer);timer=null;
+    if(media)media.getTracks().forEach(t=>t.stop());media=null;
+    el("lanPreview").srcObject=null;el("lanPreview").hidden=true;
+    if(wake){try{await wake.release();}catch{}wake=null;}
+    try{await native()?.disconnectLocalCamera();}catch{}
+    el("lanSend").disabled=false;el("lanStop").disabled=true;say(message);
+  }
+  el("lanPrepare").addEventListener("click",async()=>{
+    if(!native()){say("Use o APK Android.");return;}
+    try{const r=await native().prepareLocalLink();el("lanHostCode").value=r.code;el("lanEnabled").checked=true;
+      el("liveFacecam").checked=false;say("Código privado criado. Inicie a transmissão neste aparelho e envie o código ao segundo celular.");}
+    catch(e){say(e.message||"Não foi possível criar código.");}
+  });
+  el("lanCopy").addEventListener("click",async()=>{const value=el("lanHostCode").value;if(!value)return;try{await navigator.clipboard.writeText(value);say("Código copiado. Compartilhe somente com o segundo aparelho.");}catch{el("lanHostCode").select();say("Selecione e copie o código manualmente.");}});
+  el("lanSend").addEventListener("click",async()=>{
+    if(!native()){say("Use o APK Android nos dois aparelhos.");return;}
+    if(running)return;
+    const code=el("lanGuestCode").value.trim();if(!code){say("Cole o código do aparelho principal.");return;}
+    const attempt=++generation;el("lanSend").disabled=true;el("lanStop").disabled=false;
+    try{
+      const permission=await native().requestPermissions({permissions:["camera"]});if(permission.camera!=="granted")throw new Error("Permissão de câmera negada.");
+      const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:el("lanFacing").value,width:{ideal:480},height:{ideal:360},frameRate:{ideal:10,max:15}},audio:false});
+      if(attempt!==generation){acquired.getTracks().forEach(t=>t.stop());return;}media=acquired;
+      const video=el("lanPreview");video.srcObject=media;video.hidden=false;await video.play();
+      if(attempt!==generation)return;
+      await native().connectLocalCamera({code});if(attempt!==generation){await native().disconnectLocalCamera();return;}
+      running=true;say("Câmera conectada. Mantenha este aparelho com o NEXLIVE aberto.");
+      try{wake=await navigator.wakeLock?.request("screen");}catch{}
+      const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
+      const frame=async()=>{
+        if(!running||attempt!==generation)return;
+        try{
+          if(video.readyState>=2&&video.videoWidth){
+            const ratio=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight));
+            canvas.width=Math.max(1,Math.round(video.videoWidth*ratio));canvas.height=Math.max(1,Math.round(video.videoHeight*ratio));
+            ctx.drawImage(video,0,0,canvas.width,canvas.height);
+            const jpeg=canvas.toDataURL("image/jpeg",0.62).split(",")[1];
+            await native().sendLocalCameraFrame({jpeg});
+          }
+          if(running&&attempt===generation)timer=setTimeout(frame,125);
+        }catch(e){if(attempt===generation)await stop("Câmera remota desconectada. Confira a rede e a live principal.");}
+      };frame();
+    }catch(e){if(attempt===generation)await stop(e.message||"Não foi possível enviar a câmera.");}
+  });
+  el("lanStop").addEventListener("click",()=>stop());
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&(running||media))stop("Câmera interrompida: mantenha o NEXLIVE aberto.");});
+  el("authLogout")?.addEventListener("click",()=>{stop();el("lanHostCode").value="";el("lanGuestCode").value="";el("lanEnabled").checked=false;});
+})();
 
 // NEXLINK: pareamento WebRTC entre dois aparelhos (vídeo ponto a ponto).
 (() => {
@@ -680,12 +745,12 @@ function nexLocalAnswer(question, context = {}) {
       const subject = game ? game.toUpperCase() : "Gameplay";
       return "Aqui vão três títulos para sua live:\n1. "+subject+" AO VIVO | Rumo à vitória!\n2. "+subject+" com a tropa — bora jogar?\n3. Desafio do dia | Até onde conseguimos chegar?\nDica: inclua o objetivo da live e evite prometer algo que não vai acontecer.";
     }},
-    {pattern:/\b(rtmp|rtmps|chave|twitch|kick|tiktok|youtube|multistream|plataformas?)\b/, reply: () => "Abra o painel de transmissão da plataforma, copie o endereço RTMP/RTMPS e a chave privada para o NEXLIVE. Não compartilhe a chave no chat. O botão de validação só verifica o formato. Inicie a transmissão no APK Android e confirme tanto o estado conectado quanto o vídeo na plataforma. A implementação atual usa um destino RTMP por sessão."},
+    {pattern:/\b(rtmp|rtmps|chave|twitch|kick|tiktok|youtube|multistream|plataformas?)\b/, reply: () => "Abra o painel de transmissão da plataforma, copie o endereço RTMP/RTMPS e a chave privada para o NEXLIVE. Não compartilhe a chave no chat. O botão de validação só verifica o formato. Inicie a transmissão no APK Android e confirme tanto o estado conectado quanto o vídeo na plataforma. A versão Android suporta até três destinos RTMP simultâneos; configure os adicionais com chaves próprias."},
     {pattern:/\b(microfone|mic|audio|som|voz|eco|mixer)\b/, reply: () => "1. Confira a permissão de microfone nas configurações do Android.\n2. Feche apps que estejam usando o microfone e faça uma gravação curta.\n3. Se usar o mixer, mantenha a voz mais alta que o jogo; os volumes são aplicados às fontes nativas quando disponíveis.\n4. O áudio interno depende do Android, do jogo e da implementação da captura. Não aumente o volume para compensar uma fonte sem sinal."},
     {pattern:/\b(gravacao|gravacoes|gravar|gravei|mp4|galeria|video salvo|captura)\b/, reply: () => "Na aba Gravação, sua qualidade selecionada é "+resolution+" a 30 FPS. Para testar, escolha 720p, selecione o áudio necessário, toque em Preparar captura e confirme a autorização do Android. Grave alguns segundos, finalize e confira se o vídeo aparece na biblioteca ou galeria. A captura e o áudio dependem do aparelho e do modo disponível."},
     {pattern:/\b(fps|travando|trava|travamento|lag|otimizar|otimizacao|desempenho|pesado|resolucao|qualidade|bitrate|esquentando|aquecendo|lento|delay)\b/, reply: () => "Comece por 720p e 30 FPS para reduzir o esforço do aparelho. Feche sobreposições e apps desnecessários, reduza os gráficos do jogo e teste a temperatura e estabilidade. Para uma transmissão real, um ponto de partida é H.264 a 2.500–4.000 kbps, ajustado ao upload e à plataforma. A configuração é uma recomendação, não uma alteração automática. Confira o estado da conexão e o bitrate medido no monitor."},
     {pattern:/\b(internet|wifi|wi-fi|conexao|rede|upload|desconectando|ping)\b/, reply: () => "Teste a velocidade de upload e a estabilidade da rede antes da live. Use Wi-Fi estável perto do roteador, evite downloads em paralelo e deixe margem entre seu upload disponível e o bitrate escolhido. Se houver travamentos, reduza resolução e bitrate. O NEXLIVE não mede sua rede automaticamente nesta aba."},
-    {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A câmera remota aparece na prévia; ainda não é composta automaticamente na saída RTMP. Não compartilhe o código da sala publicamente."},
+    {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. No NEXLINK Wi-Fi, gere um código no celular principal, inicie a live e cole o código no segundo celular na mesma rede local. A câmera remota é inserida no encoder; deixe o segundo aparelho com o NEXLIVE aberto. O modo WebRTC avançado ainda exige um servidor WSS. Não compartilhe o código da sala publicamente."},
     {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. No APK Android, as cenas, textos e imagens opcionais são enviados ao compositor nativo. As cenas de intervalo não silenciam automaticamente o áudio. Confirme o resultado em uma live privada de teste."},
     {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 2% sobre todas as doações, antes de eventuais custos do provedor. O NEXPIX tem uma área Pagnovo Sandbox, separada das simulações locais; pagamentos e saques reais permanecem desativados. Nunca envie dados bancários ou sua chave Pix neste chat."},
     {pattern:/\b(oi|ola|opa|bom dia|boa tarde|boa noite|ajuda)\b/, reply: () => "Olá! Sou o guia local do NEXLIVE. Posso ajudar com FPS, qualidade, gravação, áudio, conexão, RTMP, câmera, cenas e títulos. Conte qual é o seu objetivo ou problema."}

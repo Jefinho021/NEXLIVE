@@ -77,3 +77,10 @@ O workflow `.github/workflows/deploy-pages.yml` publica somente os arquivos da i
 5. No Android/Chrome, abra o endereço, toque no menu ⋮ e escolha **Instalar app** ou **Adicionar à tela inicial**.
 
 A versão PWA instala a interface e mantém os arquivos públicos em cache. Ela não ativa transmissões RTMP, pagamentos Pix reais, login de usuários ou saques.
+
+
+## NEXLINK Wi-Fi e multistream Android (beta)
+
+- Para câmera remota, conecte dois Android à mesma rede Wi-Fi privada. Gere o código no celular principal, ative NEXLINK e inicie a live; no segundo, cole o código e envie a câmera, mantendo o app aberto. A conexão local usa código aleatório de 128 bits, autenticação por HMAC e quadros JPEG protegidos por AES-GCM. Não é um serviço de internet/TURN; redes com isolamento de clientes podem impedir a conexão. Vídeo de baixa taxa (~8 FPS), sem áudio remoto; posição é controlada pelo painel de facecam. Câmera local e remota são mutuamente exclusivas. O código não é persistido.
+- Multistream nativo: endereço principal mais até dois RTMP/RTMPS personalizados. O encoder de hardware é compartilhado; o bitrate de envio total cresce com o número de destinos. Cada destino tem estado/reconexão individual. As chaves ficam na memória da sessão. As caixas de plataforma são apenas planejamento, não substituem credenciais/destinos.
+- Ambas as integrações precisam de validação com aparelhos físicos e destinos de teste. O NEXLINK WebRTC avançado continua dependendo de WSS externo. Não foi habilitado Pagnovo em produção nem saque real.

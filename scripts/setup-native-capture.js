@@ -24,10 +24,13 @@ import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.*;
-import android.app.Activity;
 import androidx.activity.result.ActivityResult;
 
-@CapacitorPlugin(name = "NexCapture")
+@CapacitorPlugin(name = "NexCapture", permissions = {
+  @Permission(alias = "camera", strings = { android.Manifest.permission.CAMERA }),
+  @Permission(alias = "microphone", strings = { android.Manifest.permission.RECORD_AUDIO }),
+  @Permission(alias = "notifications", strings = { android.Manifest.permission.POST_NOTIFICATIONS })
+})
 public class NexCapturePlugin extends Plugin {
   private int projectionResultCode = Activity.RESULT_CANCELED;
   private Intent projectionData;
@@ -62,6 +65,7 @@ public class NexCapturePlugin extends Plugin {
     service.setAction(NexCaptureService.ACTION_START);
     service.putExtra(NexCaptureService.EXTRA_RESULT_CODE, projectionResultCode);
     service.putExtra(NexCaptureService.EXTRA_RESULT_DATA, projectionData);
+    service.putExtra(NexCaptureService.EXTRA_AUDIO, call.getBoolean("audioEnabled", false));
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(service);
       else getContext().startService(service);
@@ -79,7 +83,11 @@ public class NexCapturePlugin extends Plugin {
     projectionResultCode = Activity.RESULT_CANCELED;
     JSObject response = new JSObject();
     response.put("stopped", path != null);
-    if (path != null) response.put("filePath", path);
+    if (path != null) {
+      response.put("filePath", path);
+      String galleryUri = NexCaptureService.copyToGallery(getContext(), path);
+      if (galleryUri != null) response.put("galleryUri", galleryUri);
+    }
     call.resolve(response);
   }
 }
@@ -88,6 +96,9 @@ fs.writeFileSync(path.join(javaDir, 'NexCaptureService.java'), `package com.nexl
 
 import android.app.*;
 import android.content.*;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import java.io.*;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.MediaRecorder;
@@ -105,11 +116,13 @@ public class NexCaptureService extends Service {
   public static final String ACTION_START = "com.nexlive.app.NEX_CAPTURE_START";
   public static final String EXTRA_RESULT_CODE = "resultCode";
   public static final String EXTRA_RESULT_DATA = "resultData";
+  public static final String EXTRA_AUDIO = "audioEnabled";
   private static volatile NexCaptureService active;
   private MediaProjection projection;
   private VirtualDisplay virtualDisplay;
   private MediaRecorder recorder;
   private String outputPath;
+  private boolean audioEnabled;
 
   @Override public void onCreate() { super.onCreate(); active = this; }
 
@@ -121,8 +134,11 @@ public class NexCaptureService extends Service {
       .setContentText("A captura continua enquanto esta notificação estiver ativa.")
       .setSmallIcon(android.R.drawable.presence_video_online)
       .setOngoing(true).build();
+    audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, false);
     if (Build.VERSION.SDK_INT >= 29) {
-      startForeground(4102, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+      int foregroundTypes = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+      if (audioEnabled && Build.VERSION.SDK_INT >= 30) foregroundTypes |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+      startForeground(4102, notification, foregroundTypes);
     } else { startForeground(4102, notification); }
     try {
       int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
@@ -156,12 +172,19 @@ public class NexCaptureService extends Service {
 
     recorder = new MediaRecorder();
     recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+    if (audioEnabled) recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
     recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
     recorder.setOutputFile(outputPath);
     recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
     recorder.setVideoSize(width, height);
     recorder.setVideoFrameRate(30);
     recorder.setVideoEncodingBitRate(5_000_000);
+    if (audioEnabled) {
+      recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+      recorder.setAudioChannels(1);
+      recorder.setAudioSamplingRate(44100);
+      recorder.setAudioEncodingBitRate(128000);
+    }
     recorder.prepare();
     virtualDisplay = projection.createVirtualDisplay("NEXLIVE-Capture", width, height, density,
       DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, recorder.getSurface(), null, null);
@@ -196,6 +219,32 @@ public class NexCaptureService extends Service {
     stopSelf();
   }
 
+  public static String copyToGallery(Context context, String sourcePath) {
+    if (sourcePath == null || Build.VERSION.SDK_INT < 29) return null;
+    File source = new File(sourcePath);
+    if (!source.exists() || source.length() == 0) return null;
+    ContentValues values = new ContentValues();
+    values.put(MediaStore.Video.Media.DISPLAY_NAME, source.getName());
+    values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/NEXLIVE");
+    values.put(MediaStore.Video.Media.IS_PENDING, 1);
+    android.net.Uri uri = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+    if (uri == null) return null;
+    try (InputStream in = new FileInputStream(source);
+         OutputStream out = context.getContentResolver().openOutputStream(uri)) {
+      if (out == null) throw new IOException("Não foi possível abrir o arquivo da galeria.");
+      byte[] buffer = new byte[8192]; int count;
+      while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
+      ContentValues ready = new ContentValues(); ready.put(MediaStore.Video.Media.IS_PENDING, 0);
+      context.getContentResolver().update(uri, ready, null, null);
+      return uri.toString();
+    } catch (Exception error) {
+      context.getContentResolver().delete(uri, null, null);
+      android.util.Log.e("NEXLIVE", "Falha ao copiar vídeo para a galeria", error);
+      return null;
+    }
+  }
+
   @Override public void onDestroy() {
     if (recorder != null || projection != null) stopRecording();
     active = null;
@@ -208,14 +257,16 @@ public class NexCaptureService extends Service {
 const manifestPath = path.join(root, 'android/app/src/main/AndroidManifest.xml');
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 const permissions = [
+  '<uses-permission android:name="android.permission.INTERNET" />',
   '<uses-permission android:name="android.permission.CAMERA" />',
   '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
   '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
   '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
-  '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />'
+  '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />',
+  '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />'
 ];
 for (const p of permissions) if (!manifest.includes(p)) manifest = manifest.replace('</manifest>', '    ' + p + '\n</manifest>');
-const service = '<service android:name=".NexCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />';
+const service = '<service android:name=".NexCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection|microphone" />';
 if (!manifest.includes('NexCaptureService')) manifest = manifest.replace('</application>', '        ' + service + '\n    </application>');
 fs.writeFileSync(manifestPath, manifest);
 

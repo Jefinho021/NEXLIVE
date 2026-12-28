@@ -4,7 +4,7 @@ $("checkStream").addEventListener("click", () => {
   const key = $("streamKey").value.trim();
   const validUrl = /^rtmps?:\/\//i.test(server);
   $("streamMessage").textContent = validUrl && key
-    ? "Formato do destino e chave preenchidos. Isso não testa o servidor nem inicia uma live."
+    ? "Formato válido. Toque em Iniciar transmissão para conectar ao servidor."
     : "Informe um endereço RTMP/RTMPS válido e a chave de transmissão.";
 });
 
@@ -90,7 +90,70 @@ document.querySelectorAll(".scene").forEach(button => button.addEventListener("c
 function updateSources(){const enabled=[...document.querySelectorAll("[data-source]")].filter(x=>x.checked).map(x=>x.dataset.source);document.getElementById("sourceStatus").textContent=enabled.length+" fonte(s) selecionada(s): "+(enabled.join(", ")||"nenhuma");document.getElementById("previewSourceName").textContent=enabled.join(" + ")||"Cena sem fontes";}
 document.querySelectorAll("[data-source]").forEach(x=>x.addEventListener("change",updateSources));
 [["micVolume","micValue"],["gameVolume","gameValue"]].forEach(([input,out])=>document.getElementById(input).addEventListener("input",e=>document.getElementById(out).textContent=e.target.value+"%"));
-let live=false;document.getElementById("startLive").addEventListener("click",e=>{live=!live;e.target.textContent=live?"Parar transmissão teste":"Iniciar transmissão teste";document.getElementById("sceneStatus").textContent=live?"Prévia em modo teste · "+activeScene:"Cena: "+activeScene;});
+// Native Android live studio: independent from visual scene preview.
+(() => {
+  const el = id => document.getElementById(id);
+  const button = el("startLive");
+  const native = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
+  let pending = false, snapshot = null, mixerTimer;
+  const configIds = ["server","streamKey","liveQuality","liveFps","liveOrientation","liveBitrate","liveAudio","liveRetry","liveRecordTogether"];
+  function render(status) {
+    snapshot = status;
+    const liveBusy = status.busy && status.live;
+    const display = {idle:"OFFLINE",starting:"PREPARANDO",connecting:"CONECTANDO",connected:"AO VIVO",reconnecting:"RECONECTANDO",saving:"SALVANDO",recording:"GRAVANDO",error:"ERRO"};
+    el("liveState").textContent = status.live ? (display[status.state] || status.state) : (status.busy ? "GRAVAÇÃO ATIVA" : "OFFLINE");
+    button.textContent = liveBusy ? "Parar transmissão" : "Iniciar transmissão";
+    button.disabled = pending || (status.busy && !status.live);
+    configIds.forEach(id => { el(id).disabled = pending || !!status.busy; });
+    el("liveActualFps").textContent = status.live && status.busy ? String(status.fps || 0) : "—";
+    el("liveActualBitrate").textContent = status.live && status.busy ? Math.round((status.bitrate || 0)/1000)+" kbps" : "—";
+    el("liveDropped").textContent = status.live && status.busy ? String(status.droppedFrames || 0) : "—";
+    el("liveResolution").textContent = status.live && status.busy && status.width ? status.width+"×"+status.height : "—";
+    if (status.live || status.busy) el("liveDetails").textContent = status.message || "";
+    else if (!pending) el("liveDetails").textContent = "Aguardando início da transmissão.";
+  }
+  async function refresh() { if (!native()) return; try { render(await native().getCaptureStatus()); } catch {} }
+  function endpoint() {
+    const url = el("server").value.trim(), key = el("streamKey").value.trim();
+    if (!/^rtmps?:\/\/[^\s/]+\/[^\s]+$/i.test(url) || !key || /\s/.test(key)) throw new Error("Informe o endereço RTMP/RTMPS e a chave privada.");
+    return url.replace(/\/+$/, "") + "/" + key.replace(/^\/+/, "");
+  }
+  function volume() { return {mic:Number(el("micVolume").value),game:Number(el("gameVolume").value)}; }
+  ["micVolume","gameVolume"].forEach(id => el(id).addEventListener("input", () => {
+    clearTimeout(mixerTimer);
+    mixerTimer = setTimeout(async () => {
+      if (!native()) return;
+      try { await native().setMixer(volume()); el("mixerStatus").textContent = "Volumes configurados para a fonte de áudio nativa."; }
+      catch { el("mixerStatus").textContent = "Não foi possível aplicar os volumes."; }
+    }, 100);
+  }));
+  el("liveQuality").addEventListener("change", () => {el("liveBitrate").value = {480:1500,720:3000,1080:5500}[el("liveQuality").value];});
+  button.addEventListener("click", async () => {
+    if (pending) return;
+    if (!native()) { el("liveDetails").textContent = "Use o APK Android para iniciar a transmissão nativa."; return; }
+    pending = true; button.disabled = true;
+    try {
+      const current = await native().getCaptureStatus();
+      if (current.busy && current.live) { await native().stopLive(); return; }
+      if (current.busy) throw new Error("Finalize a gravação antes de iniciar a live.");
+      const url = endpoint(), audioMode = el("liveAudio").value;
+      const bitrate = Number(el("liveBitrate").value);
+      if (!Number.isInteger(bitrate) || bitrate < 500 || bitrate > 12000) throw new Error("Bitrate deve estar entre 500 e 12.000 kbps.");
+      try { await native().requestPermissions({permissions:["notifications"]}); } catch {}
+      if (audioMode !== "none") {
+        const result = await native().requestPermissions({permissions:["microphone"]});
+        if (result?.microphone !== "granted" && result?.microphone?.granted !== true) throw new Error("Permissão de áudio não concedida.");
+      }
+      const permission = await native().requestCapturePermission();
+      if (!permission.granted) throw new Error("Captura não autorizada.");
+      await native().startLive({url,audioMode,bitrate,quality:Number(el("liveQuality").value),fps:Number(el("liveFps").value),portrait:el("liveOrientation").value==="portrait",retry:el("liveRetry").checked,recordTogether:el("liveRecordTogether").checked,...volume()});
+      el("liveDetails").textContent = "Preparando o encoder; aguarde a confirmação do servidor.";
+    } catch (e) { el("streamMessage").textContent = e.message || "Falha ao iniciar a live."; }
+    finally { pending = false; await refresh(); button.disabled = !!(snapshot?.busy && !snapshot?.live); }
+  });
+  if (native()) { refresh(); setInterval(refresh, 1000); document.addEventListener("visibilitychange", refresh); }
+})();
+
 
 
 
@@ -103,7 +166,37 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
   const setStatus = (state, message) => { $r("recordState").textContent = state; $r("recordStatusText").textContent = message; };
   const formatTime = ms => { const s = Math.floor(ms/1000); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); };
   const updateTimer = () => $r("recordTimer").textContent = formatTime(elapsed + (paused ? 0 : Date.now()-startedAt));
-  $r("recordQuality").addEventListener("change", e => $r("recordQualityLabel").textContent = e.target.value+"p · 30 FPS");
+  const updateRecordQuality = () => { $r("recordQualityLabel").textContent = $r("recordQuality").value+"p · "+$r("recordFps").value+" FPS"; };
+  ["recordQuality","recordFps"].forEach(id => $r(id).addEventListener("change", updateRecordQuality));
+  let nativePoll = null, nativePrepared = false, nativeStarted = false, nativePaused = false, nativeLast = "";
+  function nativeControls(s) {
+    if (s.live && s.busy) { prepare.disabled = true; start.disabled = true; pause.disabled = true; stop.disabled = true; setStatus("LIVE ATIVA","Controle a sessão na aba Lives."); return; }
+    if (!s.live && s.busy) {
+      nativeStarted = true; nativePrepared = false; prepare.disabled = true; start.disabled = true;
+      pause.disabled = !["recording","paused","resumed"].includes(s.recordState); stop.disabled = s.state==="saving"; 
+      nativePaused = s.recordState === "paused"; pause.textContent = nativePaused?"Retomar":"Pausar";
+      setStatus(s.state==="saving"?"SALVANDO":nativePaused?"PAUSADO":s.recordState==="recording"||s.recordState==="resumed"?"GRAVANDO":"PREPARANDO",s.message);
+      $r("recordLiveIndicator").hidden = !["recording","resumed"].includes(s.recordState);
+      $r("recordTimer").textContent = formatTime(s.elapsedMs || 0);
+    } else if (nativeStarted) {
+      nativeStarted = false; nativePrepared = false; window.__nexNativeCapture = null;
+      prepare.disabled = false; start.disabled = true; pause.disabled = true; stop.disabled = true; pause.textContent = "Pausar";
+      $r("recordLiveIndicator").hidden = true;
+      setStatus(s.recordState==="saved"||s.recordState==="private"?"SALVO":s.state==="error"?"ERRO":"FINALIZADO", s.message);
+      $r("recordNotice").textContent = s.message || "Captura finalizada.";
+      if (s.filePath && s.filePath !== nativeLast) {
+        nativeLast = s.filePath; const item = document.createElement("div"); item.className="record-item";
+        const title=document.createElement("b"); title.textContent="Gravação MP4";
+        const note=document.createElement("small"); note.textContent=s.galleryUri?"Salva em Filmes/NEXLIVE":"Salva no armazenamento privado do app";
+        item.append(title,note); $r("recordLibrary").prepend(item); count++; $r("recordCount").textContent=count+" VÍDEO(S)";
+      }
+    } else { prepare.disabled = false; start.disabled = !nativePrepared; }
+  }
+  const nativePlugin = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
+  if (nativePlugin) {
+    const poll = async () => { try { nativeControls(await nativePlugin.getCaptureStatus()); } catch {} };
+    nativePoll = setInterval(poll,1000); poll();
+  }
   function clearCapture(){ if(capture) capture.getTracks().forEach(t=>t.stop()); capture=null; $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false; }
   prepare.addEventListener("click", async () => {
     try {
@@ -112,7 +205,7 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
         // Android 13+: a notificação mantém visível o estado da gravação.
         try { await nativeCapture.requestPermissions({ permissions: ["notifications"] }); } catch {}
         const nativeAudioMode = $r("recordAudio").value;
-        const useMicrophone = nativeAudioMode === "mic" || nativeAudioMode === "system-mic";
+        const useMicrophone = nativeAudioMode !== "none";
         if (useMicrophone) {
           const audioPermission = await nativeCapture.requestPermissions({ permissions: ["microphone"] });
           if (audioPermission?.microphone !== "granted" && audioPermission?.microphone?.granted !== true) {
@@ -122,17 +215,16 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
         const permission = await nativeCapture.requestCapturePermission();
         if (!permission?.granted) throw new Error("Permissão de captura não concedida.");
         window.__nexNativeCapture = nativeCapture;
+        nativePrepared = true;
         start.disabled = false;
         setStatus("PERMISSÃO LIBERADA","Pronta para gravar a tela do Android");
-        $r("recordNotice").textContent = useMicrophone
-          ? "Permissão concedida. A gravação nativa usará o microfone; o áudio interno do jogo ainda não está integrado."
-          : "Permissão concedida. A gravação nativa será feita sem áudio. Escolha Microfone e prepare novamente para incluir sua voz.";
+        $r("recordNotice").textContent = "Captura autorizada. Escolha o modo de áudio antes de iniciar." ;
         return;
       }
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este navegador não oferece captura de tela. Tente pelo Chrome atualizado em uma conexão HTTPS.");
       const selectedQuality = Number($r("recordQuality").value || 720);
       const videoStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: selectedQuality === 1080 ? 1920 : 1280 }, height: { ideal: selectedQuality === 1080 ? 1080 : 720 } },
+        video: { frameRate: { ideal: Number($r("recordFps").value), max: Number($r("recordFps").value) }, width: { ideal: $r("recordOrientation").value==="portrait"?selectedQuality:({480:854,720:1280,1080:1920}[selectedQuality]) }, height: { ideal: $r("recordOrientation").value==="portrait"?({480:854,720:1280,1080:1920}[selectedQuality]):selectedQuality } },
         audio: true
       });
       const audioMode = $r("recordAudio").value;
@@ -158,22 +250,23 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
     if (window.__nexNativeCapture) {
       try {
         const nativeAudioMode = $r("recordAudio").value;
-        const useMicrophone = nativeAudioMode === "mic" || nativeAudioMode === "system-mic";
-        await window.__nexNativeCapture.startCapture({ audioEnabled: useMicrophone });
-        start.disabled = true; pause.disabled = true; stop.disabled = false; prepare.disabled = true;
-        $r("recordLiveIndicator").hidden = false;
-        setStatus("GRAVANDO","Captura nativa Android em andamento");
-        $r("recordNotice").textContent = useMicrophone
-          ? "Gravando tela e microfone. O áudio interno do jogo ainda não está disponível nesta versão."
-          : "Gravando tela sem áudio. O Android exibirá uma notificação durante a captura.";
-      } catch (e) { $r("recordNotice").textContent = "Falha ao iniciar captura nativa: " + e.message; }
+        if (nativeAudioMode !== "none") {
+          const p = await nativePlugin.requestPermissions({permissions:["microphone"]});
+          if(p?.microphone!=="granted" && p?.microphone?.granted!==true) throw new Error("Permissão de áudio não concedida.");
+        }
+        const quality=Number($r("recordQuality").value);
+        await nativePlugin.startCapture({audioMode:nativeAudioMode,quality,fps:Number($r("recordFps").value),portrait:$r("recordOrientation").value==="portrait",bitrate:{480:1800,720:3500,1080:6000}[quality],mic:Number($r("micVolume").value),game:Number($r("gameVolume").value)});
+        nativePrepared=false; nativeStarted=true;
+        start.disabled=true; prepare.disabled=true; stop.disabled=false;
+        setStatus("PREPARANDO","Inicializando encoder MP4.");
+      } catch(e){nativePrepared=false;window.__nexNativeCapture=null;start.disabled=true;$r("recordNotice").textContent="Falha ao iniciar: "+e.message;}
       return;
     }
     if(!capture) return;
     try {
       const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
       const quality = Number($r("recordQuality").value || 720);
-      const recorderOptions = { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: quality === 1080 ? 6000000 : 3000000, audioBitsPerSecond: 128000 };
+      const recorderOptions = { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: ({480:1800000,720:3500000,1080:6000000}[quality] || 3500000), audioBitsPerSecond: 128000 };
       recorder = new MediaRecorder(capture, recorderOptions); chunks=[];
       recorder.ondataavailable = e => { if(e.data?.size) chunks.push(e.data); };
       recorder.onstop = () => {
@@ -186,7 +279,7 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
           item.append(title,size,link); $r("recordLibrary").prepend(item); $r("recordCount").textContent=count+" VÍDEO(S)";
         }
         start.disabled=true; pause.disabled=true; stop.disabled=true; prepare.disabled=false; $r("recordLiveIndicator").hidden=true;
-        setStatus("SALVO","Gravação finalizada"); $r("recordNotice").textContent="Vídeo criado em WebM ("+(Number($r("recordQuality").value)===1080?"1080p":"720p")+" alvo). A resolução final depende do navegador. Toque em Baixar vídeo para salvar no aparelho.";
+        setStatus("SALVO","Gravação finalizada"); $r("recordNotice").textContent="Vídeo criado em WebM ("+$r("recordQuality").value+"p"+" alvo). A resolução final depende do navegador. Toque em Baixar vídeo para salvar no aparelho.";
         if(capture){capture.getTracks().forEach(t=>t.stop());capture=null;} $r("recordPreview").srcObject=null; $r("recordPreview").hidden=true; $r("recordPlaceholder").hidden=false;
         elapsed=0; $r("recordTimer").textContent="00:00"; paused=false;
       };
@@ -194,21 +287,11 @@ let live=false;document.getElementById("startLive").addEventListener("click",e=>
       setStatus("GRAVANDO","Em andamento"); $r("recordNotice").textContent="Gravando. A captura termina se você parar o compartilhamento da tela.";
     } catch(e){$r("recordNotice").textContent="Não foi possível iniciar a gravação: "+e.message;}
   });
-  pause.addEventListener("click",()=>{if(!recorder)return;if(!paused){recorder.pause();elapsed+=Date.now()-startedAt;paused=true;clearInterval(ticker);pause.textContent="Retomar";setStatus("PAUSADO","Em pausa");}else{recorder.resume();paused=false;startTimer();pause.textContent="Pausar";setStatus("GRAVANDO","Em andamento");}});
+  pause.addEventListener("click",async()=>{if(nativePlugin&&nativeStarted){try{await nativePlugin.pauseCapture({paused:!nativePaused});}catch(e){$r("recordNotice").textContent=e.message;}return;}if(!recorder)return;if(!paused){recorder.pause();elapsed+=Date.now()-startedAt;paused=true;clearInterval(ticker);pause.textContent="Retomar";setStatus("PAUSADO","Em pausa");}else{recorder.resume();paused=false;startTimer();pause.textContent="Pausar";setStatus("GRAVANDO","Em andamento");}});
   stop.addEventListener("click", async () => {
-    if (window.__nexNativeCapture) {
-      try {
-        const result = await window.__nexNativeCapture.stopCapture();
-        window.__nexNativeCapture = null;
-        start.disabled = true; pause.disabled = true; stop.disabled = true; prepare.disabled = false;
-        $r("recordLiveIndicator").hidden = true;
-        setStatus("FINALIZADO","Captura nativa encerrada");
-        $r("recordNotice").textContent = result?.galleryUri
-          ? "MP4 salvo na galeria, em Filmes/NEXLIVE. " + (result.filePath ? "Cópia interna: " + result.filePath : "")
-          : result?.filePath
-            ? "MP4 salvo no armazenamento do NEXLIVE, mas não foi possível copiá-lo para a galeria: " + result.filePath
-            : "Captura encerrada. Não foi possível confirmar o arquivo salvo.";
-      } catch (e) { $r("recordNotice").textContent = "Falha ao finalizar captura: " + e.message; }
+    if (nativePlugin && nativeStarted) {
+      try { stop.disabled = true; await nativePlugin.stopCapture(); }
+      catch(e){$r("recordNotice").textContent="Falha ao finalizar: "+e.message;stop.disabled=false;}
       return;
     }
     finishRecording();
@@ -253,6 +336,7 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
       try { socket = new WebSocket(signalUrl()); } catch (e) { reject(e); return; }
       socket.onopen = () => resolve();
       socket.onerror = () => reject(new Error("Não foi possível conectar ao servidor NEXLINK."));
+      socket.onclose = () => { if(socket) status("Sinalização NEXLINK desconectada."); };
       socket.onmessage = async event => {
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
         try {
@@ -267,9 +351,9 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
             pendingOffer = msg.description;
             status("Celular principal encontrado. Toque em Enviar câmera ou Compartilhar tela.");
           }
-          if (msg.type === "answer" && role === "host") await pc.setRemoteDescription(msg.description);
+          if (msg.type === "answer" && role === "host") { await pc.setRemoteDescription(msg.description); for (const candidate of pendingCandidates) await pc.addIceCandidate(candidate); pendingCandidates=[]; }
           if (msg.type === "candidate" && msg.candidate && pc) { if (pc.remoteDescription) await pc.addIceCandidate(msg.candidate); else pendingCandidates.push(msg.candidate); }
-          if (msg.type === "peer-left") status("O outro celular saiu da conexão.");
+          if (msg.type === "peer-left") { status("O outro celular saiu da conexão; recrie a sala para reconectar."); el("remoteVideo").srcObject=null; el("remoteVideo").hidden=true; el("remotePlaceholder").hidden=false; }
           if (msg.type === "error") status(msg.message || "Erro na sala.");
         } catch (e) { status("Falha na conexão de vídeo: " + e.message); }
       };
@@ -278,10 +362,10 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   function preparePeer() {
     pc = new RTCPeerConnection(config);
     pc.onicecandidate = event => { if (event.candidate && socket?.readyState === WebSocket.OPEN) send({ type: "candidate", candidate: event.candidate }); };
-    pc.onconnectionstatechange = () => status("Conexão de vídeo: " + pc.connectionState);
+    pc.onconnectionstatechange = () => { if(pc) status("Conexão de vídeo: " + pc.connectionState); };
     pc.ontrack = event => {
       const video = el("remoteVideo");
-      video.srcObject = event.streams[0];
+      if(event.streams[0]) video.srcObject = event.streams[0]; else { if(!video.srcObject) video.srcObject = new MediaStream(); video.srcObject.addTrack(event.track); }
       el("remotePlaceholder").hidden = true;
       video.hidden = false;
       video.play().catch(() => {});
@@ -313,6 +397,8 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
     }
   }
   async function startRoom(nextRole, nextRoom) {
+    if (localStream) localStream.getTracks().forEach(t=>t.stop()); if(pc) pc.close(); if(socket) socket.close();
+    localStream=null; pc=null; socket=null; channel=null; pendingOffer=null; pendingCandidates=[];
     room = nextRoom.toUpperCase(); role = nextRole;
     await connectSocket();
     preparePeer();
@@ -355,8 +441,8 @@ document.querySelectorAll(".main-tab").forEach(tab => tab.addEventListener("clic
   el("sendCamera").addEventListener("click", async () => {
     try {
       const nativeCapture = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
-      if (nativeCapture) await nativeCapture.requestPermissions({ permissions: ["camera", "microphone"] });
-      await publish(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true }));
+      if (nativeCapture) { const p=await nativeCapture.requestPermissions({permissions:["camera","microphone"]}); if(p?.camera!=="granted"||p?.microphone!=="granted") throw new Error("Autorize câmera e microfone."); }
+      await publish(await navigator.mediaDevices.getUserMedia({ video: { facingMode: el("pairCamera").value }, audio: true }));
     } catch (e) { status("Permissão ou acesso à câmera/microfone não concedido: " + e.message); }
   });
   el("sendScreen").addEventListener("click", async () => {
@@ -549,19 +635,19 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
 // NEX AI: local streamer guidance (rule-based, no model or API required).
 function nexLocalAnswer(question, context = {}) {
   const q = String(question || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const resolution = context.quality === "1080" ? "1080p" : "720p";
+  const resolution = ["480","720","1080"].includes(context.quality) ? context.quality+"p" : "720p";
   const answers = [
     {pattern:/\b(titulo|titulos|nome da live|ideia|ideias|descricao|conteudo|legenda)\b/, reply: () => {
       const game = ["free fire","fortnite","minecraft","roblox","valorant","cod mobile","pubg","gta","fifa","efootball"].find(name => q.includes(name));
       const subject = game ? game.toUpperCase() : "Gameplay";
       return "Aqui vão três títulos para sua live:\n1. "+subject+" AO VIVO | Rumo à vitória!\n2. "+subject+" com a tropa — bora jogar?\n3. Desafio do dia | Até onde conseguimos chegar?\nDica: inclua o objetivo da live e evite prometer algo que não vai acontecer.";
     }},
-    {pattern:/\b(rtmp|rtmps|chave|twitch|kick|tiktok|youtube|multistream|plataformas?)\b/, reply: () => "Abra o painel de transmissão da plataforma, copie o endereço RTMP/RTMPS e a chave privada para o NEXLIVE. Não compartilhe a chave no chat. Nesta versão, o botão de validação só verifica o formato dos campos; a transmissão real ainda não está integrada. Para várias plataformas, será necessário um encoder e destinos ativos."},
-    {pattern:/\b(microfone|mic|audio|som|voz|eco|mixer)\b/, reply: () => "1. Confira a permissão de microfone nas configurações do Android.\n2. Feche apps que estejam usando o microfone e faça uma gravação curta.\n3. Se usar o mixer, mantenha a voz mais alta que o jogo; os controles atuais são de interface.\n4. O áudio interno depende do Android, do jogo e da implementação da captura. Não aumente o volume para compensar uma fonte sem sinal."},
+    {pattern:/\b(rtmp|rtmps|chave|twitch|kick|tiktok|youtube|multistream|plataformas?)\b/, reply: () => "Abra o painel de transmissão da plataforma, copie o endereço RTMP/RTMPS e a chave privada para o NEXLIVE. Não compartilhe a chave no chat. O botão de validação só verifica o formato. Inicie a transmissão no APK Android e confirme tanto o estado conectado quanto o vídeo na plataforma. A implementação atual usa um destino RTMP por sessão."},
+    {pattern:/\b(microfone|mic|audio|som|voz|eco|mixer)\b/, reply: () => "1. Confira a permissão de microfone nas configurações do Android.\n2. Feche apps que estejam usando o microfone e faça uma gravação curta.\n3. Se usar o mixer, mantenha a voz mais alta que o jogo; os volumes são aplicados às fontes nativas quando disponíveis.\n4. O áudio interno depende do Android, do jogo e da implementação da captura. Não aumente o volume para compensar uma fonte sem sinal."},
     {pattern:/\b(gravacao|gravacoes|gravar|gravei|mp4|galeria|video salvo|captura)\b/, reply: () => "Na aba Gravação, sua qualidade selecionada é "+resolution+" a 30 FPS. Para testar, escolha 720p, selecione o áudio necessário, toque em Preparar captura e confirme a autorização do Android. Grave alguns segundos, finalize e confira se o vídeo aparece na biblioteca ou galeria. A captura e o áudio dependem do aparelho e do modo disponível."},
-    {pattern:/\b(fps|travando|trava|travamento|lag|otimizar|otimizacao|desempenho|pesado|resolucao|qualidade|bitrate|esquentando|aquecendo|lento|delay)\b/, reply: () => "Comece por 720p e 30 FPS para reduzir o esforço do aparelho. Feche sobreposições e apps desnecessários, reduza os gráficos do jogo e teste a temperatura e estabilidade. Para uma transmissão real, um ponto de partida é H.264 a 2.500–4.000 kbps, ajustado ao upload e à plataforma. A versão atual do NEXLIVE ainda não envia vídeo ao RTMP: essa é uma recomendação de configuração, não uma alteração automática."},
+    {pattern:/\b(fps|travando|trava|travamento|lag|otimizar|otimizacao|desempenho|pesado|resolucao|qualidade|bitrate|esquentando|aquecendo|lento|delay)\b/, reply: () => "Comece por 720p e 30 FPS para reduzir o esforço do aparelho. Feche sobreposições e apps desnecessários, reduza os gráficos do jogo e teste a temperatura e estabilidade. Para uma transmissão real, um ponto de partida é H.264 a 2.500–4.000 kbps, ajustado ao upload e à plataforma. A configuração é uma recomendação, não uma alteração automática. Confira o estado da conexão e o bitrate medido no monitor."},
     {pattern:/\b(internet|wifi|wi-fi|conexao|rede|upload|desconectando|ping)\b/, reply: () => "Teste a velocidade de upload e a estabilidade da rede antes da live. Use Wi-Fi estável perto do roteador, evite downloads em paralelo e deixe margem entre seu upload disponível e o bitrate escolhido. Se houver travamentos, reduza resolução e bitrate. O NEXLIVE não mede sua rede automaticamente nesta aba."},
-    {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A fonte WebRTC ainda não está integrada ao envio ao vivo. Não compartilhe o código da sala publicamente."},
+    {pattern:/\b(camera|facecam|nexlink|dois celulares|segundo celular|websocket|wss)\b/, reply: () => "Para a câmera, verifique as permissões do Android. Para conectar dois celulares no NEXLINK, use um servidor de sinalização WSS válido, crie uma sala no aparelho principal e entre com o código no segundo. A câmera remota aparece na prévia; ainda não é composta automaticamente na saída RTMP. Não compartilhe o código da sala publicamente."},
     {pattern:/\b(cena|cenas|overlay|overlays|alerta|alertas|mascote|pet|layout)\b/, reply: () => "Organize quatro cenas: Começando, Gameplay, Conversando e Já volto. Deixe os elementos importantes do jogo livres, mantenha alertas discretos e use o NEX PET apenas se quiser. As cenas e fontes existentes são uma prévia; verifique a integração real antes de transmitir."},
     {pattern:/\b(pix|nexpix|doacao|doacoes|saque|taxa|carteira)\b/, reply: () => "A regra planejada do NEXPIX é 0% até R$ 5 e 2% acima de R$ 5, antes de eventuais custos do provedor. A carteira atual é demonstrativa: ainda não recebe pagamentos nem permite saques reais. Nunca envie dados bancários ou sua chave Pix neste chat."},
     {pattern:/\b(oi|ola|opa|bom dia|boa tarde|boa noite|ajuda)\b/, reply: () => "Olá! Sou o guia local do NEXLIVE. Posso ajudar com FPS, qualidade, gravação, áudio, conexão, RTMP, câmera, cenas e títulos. Conte qual é o seu objetivo ou problema."}
@@ -651,4 +737,48 @@ function nexLocalAnswer(question, context = {}) {
     }
   });
   updateMode();
+})();
+
+// Twitch read-only IRC over TLS. The token is never persisted or sent to the NEXLIVE backend.
+(() => {
+  const el=id=>document.getElementById(id);
+  const connect=el("chatConnect"), disconnect=el("chatDisconnect"), log=el("chatMessages");
+  if(!connect||!disconnect||!log) return;
+  let ws=null, timeout=null;
+  function state(label,active){el("chatConnection").textContent=label;connect.disabled=active;disconnect.disabled=!active;}
+  function add(name,text){
+    if(log.firstElementChild?.classList.contains("muted")) log.replaceChildren();
+    const p=document.createElement("p");p.className="nex-chat-message";
+    const b=document.createElement("b");b.textContent=name+": ";p.append(b,document.createTextNode(text));
+    log.append(p);while(log.children.length>100)log.firstElementChild.remove();log.scrollTop=log.scrollHeight;
+  }
+  function close(label){clearTimeout(timeout);const old=ws;ws=null;if(old)old.close();state(label,false);}
+  disconnect.addEventListener("click",()=>close("OFFLINE"));
+  connect.addEventListener("click",()=>{
+    const channel=el("chatChannel").value.trim().toLowerCase().replace(/^#/,"");
+    const user=el("chatUser").value.trim().toLowerCase();
+    let token=el("chatToken").value.trim().replace(/^oauth:/i,"");
+    if(!/^[a-z0-9_]{1,25}$/.test(channel)||!/^[a-z0-9_]{1,25}$/.test(user)||!/^[a-zA-Z0-9_-]{10,250}$/.test(token)){state("DADOS INVÁLIDOS",false);add("Sistema","Informe canal, usuário e token autorizado com chat:read.");return;}
+    close("OFFLINE");el("chatToken").value="";
+    log.replaceChildren();state("CONECTANDO",true);
+    try {const socket=new WebSocket("wss://irc-ws.chat.twitch.tv:443");ws=socket;
+      timeout=setTimeout(()=>{if(ws===socket){add("Sistema","Conexão expirou. Confira a rede e a autorização.");close("ERRO");}},15000);
+      socket.onopen=()=>{if(ws!==socket)return;socket.send("PASS oauth:"+token+"\r\nNICK "+user+"\r\n");token="";};
+      socket.onmessage=event=>{
+        if(ws!==socket)return;
+        for(const line of String(event.data).split(/\r?\n/)){
+          if(line.startsWith("PING ")){socket.send("PONG "+line.slice(5)+"\r\n");continue;}
+          if(/\s001\s/.test(line)){socket.send("JOIN #"+channel+"\r\n");continue;}
+          if(/\s366\s/.test(line)||line.startsWith(":"+user+"!")&&line.includes(" JOIN #"+channel)){clearTimeout(timeout);state("CONECTADO",true);continue;}
+          if(/NOTICE .*?(Login authentication failed|Improperly formatted auth|Login unsuccessful)/i.test(line)){add("Sistema","Autorização Twitch recusada.");close("ERRO");return;}
+          const m=line.match(/^(?:@[^ ]+ )?:([^! ]+)![^ ]+ PRIVMSG #([^ ]+) :([\s\S]*)$/);
+          if(m&&m[2].toLowerCase()===channel){clearTimeout(timeout);state("CONECTADO",true);add(m[1],m[3]);}
+          if(/\sRECONNECT\b/.test(line)){add("Sistema","Twitch solicitou reconexão. Conecte novamente.");close("OFFLINE");return;}
+        }
+      };
+      socket.onerror=()=>{if(ws===socket){add("Sistema","Falha na conexão Twitch.");close("ERRO");}};
+      socket.onclose=()=>{if(ws===socket){ws=null;clearTimeout(timeout);state("OFFLINE",false);}};
+    }catch{token="";state("ERRO",false);add("Sistema","Falha ao abrir conexão Twitch.");}
+  });
+  document.getElementById("authLogout")?.addEventListener("click",()=>{close("OFFLINE");log.replaceChildren();el("chatToken").value="";});
 })();

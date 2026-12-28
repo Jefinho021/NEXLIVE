@@ -12,13 +12,13 @@
   function moveTo(x) {const margin=Number(size.value)/2;targetX=clamp(x,margin,window.innerWidth-margin);sprite.style.setProperty("--pet-x",targetX+"px");}
   function resize(){const px=Number(size.value);sprite.style.width=px+"px";sprite.style.height=(px*1.16)+"px";moveTo(targetX);}
   function updateStatus(){status.textContent=enabled?(isBongo()?"NEX Bongo ativo: toque, clique ou digite para tocar os tambores.":"NEX Gatinho ativo: acompanha o mouse e reage às teclas."):"Mascote desativado na interface.";}
-  function setEnabled(value){enabled=value;overlay.hidden=!value;overlay.setAttribute("aria-hidden",String(!value));toggle.textContent=value?"Desativar NEX PET":"Ativar NEX PET";toggle.setAttribute("aria-pressed",String(value));updateStatus();save();}
+  function setEnabled(value){enabled=value;overlay.hidden=!value;overlay.setAttribute("aria-hidden",String(!value));toggle.textContent=value?"Desativar NEX Bongo":"Ativar NEX Bongo";toggle.setAttribute("aria-pressed",String(value));updateStatus();save();}
   function selectPet(){
     const b=isBongo();cat.toggleAttribute("hidden",b);bongo.hidden=!b;sprite.classList.toggle("is-bongo",b);
     preview.replaceChildren();
     if(b){const graphic=bongo.firstElementChild.cloneNode(true);preview.append(graphic);}
     else {const face=document.createElement("span");face.className="pet-preview-cat";face.textContent="🐱";preview.append(face);}
-    const label=document.createElement("small");label.textContent=b?"NEX Bongo · percussionista":"NEX Gatinho · mascote animado";preview.append(label);
+    const label=document.createElement("small");label.textContent=b?"NEX Bongo · modelo original do app":"NEX Gatinho · mascote animado";preview.append(label);
     updateStatus();save();
   }
   function strike(right){
@@ -30,7 +30,7 @@
   }
   function react(message){if(!enabled||isBongo()||!$("authGate")?.hidden)return;sprite.classList.remove("typing","talking");void sprite.offsetWidth;sprite.classList.add("typing","talking");$("nexPetBubble").textContent=message;clearTimeout(hideTimer);hideTimer=setTimeout(()=>sprite.classList.remove("talking","typing"),650);}
   toggle.addEventListener("click",()=>setEnabled(!enabled));
-  selector.addEventListener("change",()=>{if(!["NEX Bongo","NEX Gatinho"].includes(selector.value))selector.value="NEX Gatinho";selectPet();});
+  selector.addEventListener("change",()=>{selector.value="NEX Bongo";selectPet();});
   size.addEventListener("input",()=>{resize();save();});size.addEventListener("change",notifyLayout);
   live.addEventListener("change",notifyLayout);corner.addEventListener("change",notifyLayout);
   document.addEventListener("pointermove",event=>{if(!enabled||isBongo()||document.hidden)return;pendingX=event.clientX;if(moveFrame)return;moveFrame=requestAnimationFrame(()=>{moveFrame=0;moveTo(pendingX);});},{passive:true});
@@ -39,6 +39,6 @@
   document.addEventListener("click",event=>{if(event.target.closest("button,a"))react("vamos lá! 📸");});
   window.addEventListener("resize",()=>moveTo(targetX));
   document.addEventListener("visibilitychange",()=>{overlay.classList.toggle("is-paused",document.hidden);if(document.hidden&&moveFrame){cancelAnimationFrame(moveFrame);moveFrame=0;}});
-  try{const config=JSON.parse(localStorage.getItem(CONFIG)||"{}");selector.value=config.pet==="NEX Bongo"?"NEX Bongo":"NEX Gatinho";if(config.size)size.value=config.size;live.checked=config.live===true;if(["top-right","top-left","bottom-right","bottom-left"].includes(config.corner))corner.value=config.corner;enabled=localStorage.getItem(STORE)==="1";}catch{selector.value="NEX Gatinho";}
+  try{const config=JSON.parse(localStorage.getItem(CONFIG)||"{}");selector.value="NEX Bongo";if(config.size)size.value=config.size;live.checked=config.live===true;if(["top-right","top-left","bottom-right","bottom-left"].includes(config.corner))corner.value=config.corner;enabled=localStorage.getItem(STORE)==="1";}catch{selector.value="NEX Bongo";}
   selectPet();resize();setEnabled(enabled);
 })();

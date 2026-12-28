@@ -106,3 +106,8 @@
 /* The scene editor needs its entire width for touch targets and inspector. */
 .area-grid.area-scenes{grid-template-columns:minmax(0,1fr)}
 @media(max-width:960px){.area-grid.area-lives{grid-template-columns:minmax(0,1fr)}}
+.record-tools{margin:15px 0;padding:15px;border:1px solid #4a376f;border-radius:12px;background:#111122}
+.record-tools h4{margin:0 0 10px;color:#e4d9ff;font-size:15px}
+.record-tools .check{display:flex;align-items:center;gap:9px}
+.record-tools .check input{width:auto;margin:0;flex-shrink:0}
+.area-pet a{color:#a5d8ff}

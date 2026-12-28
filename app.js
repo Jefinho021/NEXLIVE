@@ -564,17 +564,28 @@ document.querySelectorAll("[data-open-tab]").forEach(button => button.addEventLi
     ask.disabled = true;
     output.textContent = "NEX AI está pensando…";
     try {
+      const accessToken = await window.NEXLIVE_AUTH?.getAccessToken?.();
+      if (!accessToken) throw new Error("Entre na sua conta NEXLIVE para conversar com a NEX AI.");
       const response = await fetch(projectUrl + "/functions/v1/nex-ai", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "apikey": publishableKey, "Authorization": "Bearer " + publishableKey },
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": publishableKey,
+          "Authorization": "Bearer " + accessToken
+        },
         body: JSON.stringify({ message: question })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || data.message || "Não foi possível falar com a NEX AI.");
+      if (!response.ok) {
+        if (response.status === 401) throw new Error("Sua sessão expirou. Entre novamente no NEXLIVE.");
+        if (response.status === 404) throw new Error("A função NEX AI ainda não foi publicada no Supabase.");
+        if (response.status === 503) throw new Error("Falta configurar OPENAI_API_KEY nos Secrets do Supabase.");
+        throw new Error(data.error || data.message || "Erro " + response.status + " ao consultar a NEX AI.");
+      }
       output.textContent = data.reply || "A NEX AI não retornou uma resposta.";
     } catch (error) {
       output.textContent = error.message.includes("Failed to fetch")
-        ? "A NEX AI ainda não está publicada. Configure a função e a chave secreta no Supabase para ativá-la."
+        ? "Não foi possível conectar ao servidor. Confira sua internet e se a função NEX AI foi publicada."
         : error.message;
     } finally { ask.disabled = false; }
   });

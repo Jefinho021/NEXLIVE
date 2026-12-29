@@ -371,6 +371,7 @@ const nexNativeStatus=(()=>{
 
   button.addEventListener("click", async () => {
     if (pending) return;
+    if(window.__nexNativeCapture&&!snapshot?.busy){el("streamMessage").textContent="Cancele a preparação na área Gravação antes de transmitir.";return;}
     if (!native()) { el("liveDetails").textContent = el("liveQuickDetails").textContent = "Use o APK Android para iniciar a transmissão nativa."; return; }
     pending = true; button.disabled = true;configIds.forEach(id=>el(id).disabled=true);
     try {
@@ -449,7 +450,7 @@ const nexNativeStatus=(()=>{
     if (s.live && s.busy) { $r("recordShowPanel").disabled=true;$r("cancelRecord").disabled=true;$r("recordActual").textContent="—";nativePrepared=false;window.__nexNativeCapture=null;lockOptions(true);prepare.disabled = true; start.disabled = true; pause.disabled = true; stop.disabled = true; setStatus("LIVE ATIVA","Controle a sessão na aba Lives."); return; }
     if (operation) return;
     $r("recordShowPanel").disabled=!(lastRecordBusy&&s.state!=="saving")||overlayBusy;
-    if(lastRecordBusy&&!overlayBusy)panelStatus.textContent=(s.panelVisible?"Janela aberta pelo Android.":overlayGranted===false?"Sobreposição não autorizada. Toque em Mostrar painel ativo para autorizar e abrir.":s.panelRequested?(s.panelMessage||"Painel ainda não abriu. Toque em Mostrar painel ativo."):"Painel desativado. Você pode abri-lo agora.")+" Replays: "+(s.replayCount||0)+"/5.";
+    if(lastRecordBusy&&!overlayBusy)panelStatus.textContent=(s.panelVisible?"Se a bolinha sumir, toque em Mostrar painel ativo para reposicionar.":overlayGranted===false?"Sobreposição não autorizada. Toque em Mostrar painel ativo para autorizar e abrir.":s.panelRequested?(s.panelMessage||"Painel ainda não abriu. Toque em Mostrar painel ativo."):"Painel desativado. Você pode abri-lo agora.")+" Replays: "+(s.replayCount||0)+"/5.";
     else if(!s.busy&&nativeStarted&&!overlayBusy)panelStatus.textContent="Painel encerrado com a gravação.";
     $r("cancelRecord").disabled=!nativePrepared||s.busy;
     $r("recordActual").textContent=s.busy&&s.width ? s.width+"×"+s.height+" · "+(s.fps||0)+" FPS codificados" : "—";
@@ -468,7 +469,7 @@ const nexNativeStatus=(()=>{
       setStatus(s.recordState==="saved"||s.recordState==="private"?"SALVO":s.state==="error"?"ERRO":"FINALIZADO", s.message);
       $r("recordNotice").textContent = s.message || "Captura finalizada.";
     } else {
-      prepare.disabled = false; start.disabled = !nativePrepared; pause.disabled=true;stop.disabled=true;pause.textContent="Pausar";
+      prepare.disabled = nativePrepared; start.disabled = !nativePrepared; pause.disabled=true;stop.disabled=true;pause.textContent="Pausar";
       if($r("recordState").textContent==="LIVE ATIVA")setStatus("PRONTO","Aguardando");
     }
     if (!s.busy && s.filePath && s.filePath !== nativeLast) {
@@ -539,7 +540,7 @@ const nexNativeStatus=(()=>{
     finally{setOverlayBusy(false);}
   });
   $r("recordTestPanel").addEventListener("click",async()=>{
-    if(!nativePlugin||overlayBusy||operation||lastRecordBusy)return;
+    if(!nativePlugin||overlayBusy||operation||lastRecordBusy||nativePrepared||liveBusy)return;
     setOverlayBusy(true);
     try{
       if(!await ensureOverlayPermission())throw new Error("Sobreposição não autorizada.");
@@ -642,7 +643,7 @@ const nexNativeStatus=(()=>{
       start.disabled=false; setStatus("CAPTURA PRONTA","Pronta para gravar");
       $r("recordNotice").textContent="Captura preparada."+ (missing.length?" Atenção: "+missing.join(", ")+".":"");
     } catch(e) { clearCapture(); nativePrepared=false;window.__nexNativeCapture=null;lockOptions(false);setStatus("INDISPONÍVEL","Falha ao preparar"); $r("recordNotice").textContent="Não foi possível preparar a captura: "+e.message; }
-    finally {operation=false;prepare.disabled=false;if(nativePlugin)lockOptions(nativePrepared||lastRecordBusy||liveBusy);}
+    finally {operation=false;prepare.disabled=nativePrepared||lastRecordBusy||liveBusy;if(nativePlugin)lockOptions(nativePrepared||lastRecordBusy||liveBusy);}
   });
   function startTimer(){ startedAt=Date.now(); ticker=setInterval(updateTimer,500); }
   function finishRecording(){
@@ -655,13 +656,10 @@ const nexNativeStatus=(()=>{
     if (nativePlugin && window.__nexNativeCapture) {
       try {
         const nativeAudioMode = $r("recordAudio").value;
-        if (nativeAudioMode !== "none") {
-          const p = await nativePlugin.requestPermissions({permissions:["microphone"]});
-          if(p?.microphone!=="granted" && p?.microphone?.granted!==true) throw new Error("Permissão de áudio não concedida.");
-        }
+        
         const quality=Number($r("recordQuality").value);
         await nativePlugin.startCapture({audioMode:nativeAudioMode,quality,fps:Number($r("recordFps").value),portrait:$r("recordOrientation").value==="portrait",bitrate:bitrate(),mic:Number($r("micVolume").value),game:Number($r("gameVolume").value),floatingPanel:$r("recordFloating").checked,recordFacecamAllowed:$r("recordFacecamAllowed").checked,recordFacecamStart:$r("recordFacecamStart").checked,recordBongo:$r("recordBongo").checked});
-        nativePrepared=false; nativeStarted=true;
+        nativePrepared=false;window.__nexNativeCapture=null; nativeStarted=true;
         start.disabled=true; prepare.disabled=true; stop.disabled=false;
         setStatus("PREPARANDO","Inicializando encoder MP4.");
       } catch(e){nativePrepared=false;window.__nexNativeCapture=null;start.disabled=true;prepare.disabled=false;lockOptions(false);$r("recordNotice").textContent="Falha ao iniciar: "+e.message;}

@@ -27,7 +27,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -38,7 +38,14 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html style.css app.js auth.js auth-config.js nex-pet.js www/
+          cp index.html style.css app.js auth.js auth-config.js nex-pet.js manifest.webmanifest www/
+          cp -r assets www/
+      - name: Bundle authentication for Android and test studio in Chrome
+        run: |
+          npm install --no-save @supabase/supabase-js@2.49.4 esbuild@0.25.5 playwright@1.52.0
+          echo 'import {createClient} from "@supabase/supabase-js";window.supabase={createClient};' | ./node_modules/.bin/esbuild --bundle --platform=browser --minify --outfile=www/accounts.js
+          sed -i 's|https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2|accounts.js|' www/index.html
+          CHROMIUM_PATH="$(command -v google-chrome)" node scripts/test-studio.js
 
       - name: Check JavaScript syntax
         run: |

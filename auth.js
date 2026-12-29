@@ -23,7 +23,7 @@
   $("showLogin").addEventListener("click", () => switchMode("login"));
   $("showSignup").addEventListener("click", () => switchMode("signup"));
   function enterApp(user) {
-    gate.hidden = true;
+    gate.hidden = true;loginForm.reset();signupForm.reset();
     window.dispatchEvent(new CustomEvent("nexlive-auth-user", {detail: user?.id || null}));
     document.body.classList.add("nexlive-authenticated");
     const status = document.querySelector(".topbar .status");
@@ -35,10 +35,17 @@
     if (/invalid login credentials/i.test(text)) return "E-mail ou senha incorretos.";
     if (/user already registered/i.test(text)) return "Este e-mail já possui uma conta. Entre nela.";
     if (/password should be at least/i.test(text)) return "A senha precisa ter pelo menos 8 caracteres.";
+    if (/failed to fetch|networkerror|load failed/i.test(text)) return "Sem conexão com o serviço de contas. Verifique a internet e tente novamente.";
     return text;
   }
   if (!window.supabase?.createClient || !config.supabaseUrl || !config.supabaseAnonKey) {
-    setMessage("Cadastro e login preparados, mas falta conectar o projeto Supabase. Sem essa configuração, não criaremos contas falsas nem salvaremos senhas no aparelho.", true);
+    for(const form of [loginForm,signupForm]){
+      form.addEventListener("submit",event=>event.preventDefault());
+      form.querySelector("button[type=submit]").disabled=true;
+    }
+    const retry=document.createElement("button");retry.className="button secondary";retry.type="button";
+    retry.textContent="Tentar novamente";retry.onclick=()=>location.reload();message.after(retry);
+    setMessage("Falha ao carregar o serviço de contas. Confira a conexão e tente novamente.",true);
     return;
   }
   client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {

@@ -42,7 +42,8 @@ final class NexRecordingPanel {
   private SeekBar volume;
   private Button pause, mic, camera, bongo, game, performance;
   private FrameLayout drawing;
-  private boolean expanded=false, locked=false, closed=false, shown=false;
+  private boolean expanded=false, locked=false, closed=false;
+  private volatile boolean shown=false;
   NexRecordingPanel(NexCaptureService service) { this(service,service); }
   NexRecordingPanel(Context context) { this(null,context); }
   private NexRecordingPanel(NexCaptureService service,Context context) {
@@ -223,15 +224,22 @@ final class NexRecordingPanel {
     if(shown)try{windows.updateViewLayout(root,params);}catch(Exception ignored){}
   }
   void configurationChanged(){boolean was=shown;hide();root=null;params=null;anchored=false;if(was)show();}
+  void recover(){
+    if(closed)return;
+    if(shown)hide();
+    anchored=true;anchorX=dp(12);anchorY=dp(64);
+    locked=false;root=null;params=null;
+  }
   boolean visible(){return shown;}
   void hide(){
     closeDrawing();main.removeCallbacks(cancelStop);cancelStop.run();main.removeCallbacks(tick);if(shown)try{windows.removeView(root);}catch(Exception ignored){}shown=false;if(service!=null)service.panelNotificationChanged();
   }
   void close(){closed=true;hide();main.removeCallbacksAndMessages(null);root=null;}
   void refresh(){
-    if(root==null||closed||service==null)return;long sec=service.panelElapsed()/1000;
+    if(root==null||closed||service==null||!shown)return;long sec=service.panelElapsed()/1000;
     boolean paused=service.panelPaused();
     if(!expanded){
+      bubble.setContentDescription(paused?"Gravação pausada. Abrir controles":"Gravando. Abrir controles");
       String label=paused?"Ⅱ":"N";
       if(!label.contentEquals(bubble.getText()))bubble.setText(label);
       return;

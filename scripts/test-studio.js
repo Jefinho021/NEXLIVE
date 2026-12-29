@@ -16,8 +16,8 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});
  const origin="http://127.0.0.1:"+server.address().port;
  async function pageFor(native){
-   const page=await browser.newPage();
-   const errors=[];page.on("pageerror",e=>errors.push(e.message));
+   const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(8000);
+   const errors=[];page.on("pageerror",e=>{console.error(e.message);errors.push(e.message)});
    await page.route("https://cdn.jsdelivr.net/**",route=>route.fulfill({status:200,contentType:"application/javascript",body:""}));
    await page.addInitScript(isNative=>{
     if(isNative){
@@ -44,6 +44,10 @@ const server=http.createServer((req,res)=>{
    await page.goto(origin);
    // Bypass auth visually only inside this isolated test page; application auth is never changed.
    await page.evaluate(()=>{document.getElementById("authGate").hidden=true;});
+   await page.locator("#btn-scenes").click();
+   await page.locator("#sourceCatalog summary").click();
+   await page.locator('[data-scene-source="color"]').click();
+   assert.equal(await page.inputValue("#editorSource"),"color");
    await page.locator("#btn-record").click();
    return {page,errors};
  }

@@ -15,6 +15,8 @@ for(const fn of ["panelPause","panelStop","panelMuteMic","panelMuteGame","panelS
  assert.ok(panel.includes("service."+fn+"("),fn+" UI wiring");
  assert.ok(service.includes("void "+fn+"("),fn+" service implementation");
 }
+assert.ok(service.includes("recordingPanel.recover()")&&panel.includes("anchorX=dp(12)"));
+assert.ok(service.includes("s.recordingPanel.refresh()"));
 assert.ok(generator.includes("android.permission.SYSTEM_ALERT_WINDOW"));
 assert.ok(plugin.includes("Settings.canDrawOverlays"));
 assert.ok(plugin.includes('startActivityForResult(call,i,"handleOverlayPermission")')&&plugin.includes('if(call!=null)getOverlayPermission(call)'));

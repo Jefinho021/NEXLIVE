@@ -24,14 +24,14 @@ const server=http.createServer((req,res)=>{
      let state={busy:false,live:false,state:"idle",recordState:"idle",mic:75,game:65};
      window.mockCalls=0;window.mockSet=(s)=>Object.assign(state,s);
      window.Capacitor={isNativePlatform:()=>true,Plugins:{NexCapture:{
-       getCaptureStatus:async()=>{window.mockCalls++;return {...state}},
+       listGalleryVideos:async()=>({videos:window.testGallery||[]}),getCaptureStatus:async()=>{window.mockCalls++;return {...state}},
        requestPermissions:async()=>({microphone:"granted",notifications:"granted"}),
        requestCapturePermission:async()=>({granted:true}),
        getOverlayPermission:async()=>({granted:true}),testRecordingPanel:async()=>({visible:true}),
        startCapture:async s=>{window.mockSettings=s;Object.assign(state,{busy:true,state:"recording",recordState:"recording",width:1280,height:720,fps:30,elapsedMs:0});return {...state}},
        pauseCapture:async({paused})=>{state.recordState=paused?"paused":"resumed";return {...state}},
        setMixer:async s=>{Object.assign(state,s);return {...state}},
-       stopCapture:async()=>{Object.assign(state,{busy:false,state:"idle",recordState:"saved",filePath:"/test.mp4",galleryUri:"content://media/test"});return {...state}}}}};
+       stopCapture:async()=>{window.testGallery=[{uri:"content://media/test",name:"Partida.mp4",size:5000}];Object.assign(state,{busy:false,state:"idle",recordState:"saved",filePath:"/test.mp4",galleryUri:"content://media/test"});return {...state}}}}};
     }else{
       navigator.mediaDevices.getDisplayMedia=async()=>{
        const canvas=document.createElement("canvas");canvas.width=320;canvas.height=180;
@@ -79,7 +79,9 @@ const server=http.createServer((req,res)=>{
   const before=await p.evaluate(()=>window.mockCalls);await p.waitForTimeout(1700);const after=await p.evaluate(()=>window.mockCalls);
   assert.ok(after-before<=3,"duplicate native polling");
   await p.click("#stopRecord");await p.waitForFunction(()=>document.querySelector("#recordState").textContent==="SALVO");
-  assert.equal(await p.locator(".record-item").count(),1);assert.deepEqual(result.errors,[]);
+  assert.equal(await p.locator(".record-item").count(),1);await p.evaluate(()=>{window.testGallery=[{uri:"content://media/test",name:"Partida.mp4",size:5000},{uri:"content://media/test",name:"Repetido.mp4",size:5000},{uri:"content://media/2",name:"Replay.mp4",size:1200}]});
+  await p.click("#refreshGallery");await p.waitForFunction(()=>document.querySelectorAll(".record-item").length===2);
+  await p.click("#refreshGallery");assert.equal(await p.locator(".record-item").count(),2);assert.deepEqual(result.errors,[]);
   console.log("PASS: perfis, cancelamento, captura sintética, pausa/finalização, IndexedDB sem duplicação, bridge Android simulada e polling único.");
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});

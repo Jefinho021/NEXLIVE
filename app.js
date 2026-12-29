@@ -473,7 +473,10 @@ const nexNativeStatus=(()=>{
       if($r("recordState").textContent==="LIVE ATIVA")setStatus("PRONTO","Aguardando");
     }
     if (!s.busy && s.filePath && s.filePath !== nativeLast) {
-        nativeLast = s.filePath; const item = document.createElement("div"); item.className="record-item";
+        nativeLast = s.filePath;
+        if(s.galleryUri && nativePlugin.listGalleryVideos)loadGallery();
+        if(s.galleryUri && Array.from($r("recordLibrary").querySelectorAll(".record-item")).some(x=>x.dataset.uri===s.galleryUri))return;
+        const item = document.createElement("div"); item.className="record-item";if(s.galleryUri)item.dataset.uri=s.galleryUri;
         const title=document.createElement("b"); title.textContent="Gravação MP4";
         const note=document.createElement("small"); note.textContent=s.galleryUri?"Salva em Filmes/NEXLIVE":"Salva no armazenamento privado do app";
         item.append(title,note);
@@ -486,7 +489,36 @@ const nexNativeStatus=(()=>{
       }
   }
   const nativePlugin = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.NexCapture;
+  let galleryRequest=0;
+  async function loadGallery(){
+    const seq=++galleryRequest, list=$r("recordLibrary"), info=$r("galleryInfo");
+    try{
+      const {videos}=await nativePlugin.listGalleryVideos();
+      if(seq!==galleryRequest||!Array.isArray(videos))return;
+      const fragment=document.createDocumentFragment(),seen=new Set();
+      for(const video of videos){
+        if(!video.uri?.startsWith("content://media/")||seen.has(video.uri))continue;
+        seen.add(video.uri);
+        const item=document.createElement("div");item.className="record-item";item.dataset.uri=video.uri;
+        const title=document.createElement("b");title.textContent=video.name||"Vídeo MP4";title.style.overflowWrap="anywhere";
+        const note=document.createElement("small");note.textContent=(video.size/1048576).toFixed(1)+" MB · Filmes/NEXLIVE";
+        const open=document.createElement("button");open.type="button";open.className="button secondary";open.textContent="Abrir vídeo";
+        open.onclick=async()=>{try{await nativePlugin.openGalleryVideo({uri:video.uri});}catch(e){note.textContent=e.message||"Atualize a biblioteca.";}};
+        item.append(title,note,open);fragment.append(item);
+      }
+      if(seen.size)list.querySelector(".empty-record")?.remove();
+      for(const row of list.querySelectorAll("[data-uri]"))row.remove();
+      list.append(fragment);
+      $r("recordCount").textContent=list.querySelectorAll(".record-item").length+" VÍDEO(S)";
+      info.textContent=seen.size?"Até 100 vídeos recentes desta instalação em Filmes/NEXLIVE.":"Nenhum MP4 desta instalação na galeria.";
+    }catch(e){if(seq===galleryRequest)info.textContent=e.message||"Não foi possível consultar a galeria.";}
+  }
   if(nativePlugin){
+    if(nativePlugin.listGalleryVideos){
+      $r("refreshGallery").hidden=false;
+      $r("refreshGallery").addEventListener("click",loadGallery);
+      $r("btn-record").addEventListener("click",()=>{if(!lastRecordBusy&&!liveBusy)loadGallery();});
+    }
     try{floating.checked=localStorage.getItem("nex.record.panel.enabled")!=="off";}catch{}
     nexNativeStatus.subscribe(nativeControls);
   }else{

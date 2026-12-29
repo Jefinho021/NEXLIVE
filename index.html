@@ -17,7 +17,6 @@
 <div id="studioMenu" class="tabbar area-menu" role="tablist" aria-label="Áreas do NEXLIVE">
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-record" id="btn-record" data-tab="tab-record"><span aria-hidden="true" class="area-icon">🎥</span><span>Gravação</span></button>
 <button type="button" class="main-tab active" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-lives" id="btn-lives" data-tab="tab-lives"><span aria-hidden="true" class="area-icon">🔴</span><span>Lives</span></button>
-<button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-pix" id="btn-pix" data-tab="tab-pix"><span aria-hidden="true" class="area-icon">💎</span><span>NEXPIX</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-scenes" id="btn-scenes" data-tab="tab-scenes"><span aria-hidden="true" class="area-icon">▣</span><span>Cenas</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-link" id="btn-link" data-tab="tab-link"><span aria-hidden="true" class="area-icon">↗</span><span>NEXLINK</span></button>
 <button type="button" class="main-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-monitor" id="btn-monitor" data-tab="tab-monitor"><span aria-hidden="true" class="area-icon">◴</span><span>Áudio e monitor</span></button>
@@ -164,42 +163,6 @@
 </article>
 <article class="panel"><div class="panel-heading"><h3>Biblioteca</h3><span class="mini-status" id="recordCount">0 VÍDEOS</span></div><p class="muted">MP4: galeria Filmes/NEXLIVE. No navegador: biblioteca local.</p><div class="record-library" id="recordLibrary"><div class="empty-record"><span>▣</span><b>Nenhuma gravação ainda</b><small>Quando você finalizar uma captura, o vídeo aparecerá aqui para baixar.</small></div></div></article>
 </div></section>
-<section class="tab-panel" id="tab-pix" role="tabpanel" aria-labelledby="btn-pix" hidden>
-<div class="pix-layout">
-<article class="panel pix-main nexpix-provider"><div class="panel-heading"><h3>Pagnovo · NEXPIX</h3><span class="mini-status">SANDBOX</span></div>
-<p class="notice">Ambiente de testes: nenhum dinheiro real será movimentado. Verifique a subconta e a disponibilidade do Pix no provedor antes de iniciar.</p>
-<label>Valor do teste (R$)<input id="pagnovoAmount" type="number" min="1" max="100" step="0.01" value="2.50"></label>
-<div class="actions"><button class="button primary" id="pagnovoCreate" type="button">Gerar Pix de teste</button><button class="button ghost" id="pagnovoCheck" type="button" disabled>Consultar cobrança</button><button class="button ghost" id="pagnovoNew" type="button" disabled>Novo teste</button></div>
-<button class="button secondary" id="pagnovoDiagnose" type="button">Verificar integração</button><p id="pagnovoSetupStatus" class="muted" role="status"></p><p id="pagnovoFeeStatus" class="notice">Taxa do provedor ainda não consultada.</p><button id="pagnovoApplyFee" class="button secondary" type="button">Aplicar 2% no Sandbox</button><p class="result" id="pagnovoStatus" role="status">Aguardando conexão com o servidor de teste.</p>
-<div id="pagnovoSupport" hidden><p class="notice">Se o Pix estiver indisponível, solicite ao suporte a habilitação no Sandbox. Informe apenas o protocolo da recusa; nunca envie sua chave de API.</p><a class="button ghost" href="https://portal.pagnovo.com/suporte" target="_blank" rel="noopener noreferrer">Suporte Pagnovo</a></div><div id="pagnovoPayment" hidden><p class="muted">QR de teste — não pague com dinheiro real.</p><img id="pagnovoQR" alt="QR Code Pix Sandbox" width="220" height="220" hidden><label>Pix copia e cola (teste)<textarea id="pagnovoCode" rows="3" readonly></textarea></label><button id="pagnovoCopy" class="button secondary" type="button">Copiar código</button></div>
-<div class="metric"><strong id="pagnovoAvailable">—</strong><span>Saldo disponível · Sandbox</span></div><div class="metric"><strong id="pagnovoPending">—</strong><span>Saldo pendente · Sandbox</span></div><button class="button secondary" id="pagnovoBalance" type="button">Consultar saldo Pagnovo</button><div class="metric"><strong id="pagnovoBlocked">—</strong><span>Saldo bloqueado · Sandbox</span></div><div class="metric"><strong id="pagnovoReserve">—</strong><span>Reserva · Sandbox</span></div><p id="pagnovoBalanceStatus" class="muted" role="status"></p>
-<div class="demo-ledger"><h4>Movimentações Pagnovo</h4><p class="muted">Dados de teste consultados no provedor · últimos 31 dias.</p>
-<div class="actions"><button class="button secondary" type="button" id="pagnovoTransactions">Cobranças</button><button class="button secondary" type="button" id="pagnovoStatement">Extrato</button></div>
-<p id="pagnovoHistoryStatus" class="muted" role="status">Selecione uma consulta.</p><div id="pagnovoHistoryList" class="demo-ledger-list"></div><div class="actions"><button id="pagnovoHistoryPrev" class="button ghost" type="button" disabled>Anterior</button><button id="pagnovoHistoryNext" class="button ghost" type="button" disabled>Próxima</button></div></div>
-<p class="notice">Link público de doação, saques e cobranças reais serão ativados somente após validar taxas, cadastro e conciliação com o provedor.</p></article>
-<article class="panel pix-main"><p class="eyebrow">APOIE SEU CRIADOR</p><h3>Simulador NEXPIX</h3><p class="muted">Doações, carteira do streamer e saques em um só lugar.</p><div class="pix-visual"><span>◆</span><strong>NEX PIX</strong><small>Seu apoio fortalece a live.</small></div>
-<label>Valor do apoio (R$)<input id="donation" type="number" min="0.01" max="10000" step="0.01" value="10"></label><button class="button primary" id="simulate">Simular apoio</button><div id="donationResult" class="result" aria-live="polite">Aguardando simulação.</div>
-<div class="pix-methods">
-  <div class="panel-heading"><h4>Como o público vai apoiar</h4><span class="mini-status">LINK + QR CODE</span></div>
-  <div class="pix-method-grid">
-    <article class="pix-method-card">
-      <span class="pix-method-icon">↗</span><h4>Link Pix</h4>
-      <p>Compartilhe um link de pagamento na live, no chat ou na descrição do canal.</p>
-      <button class="button secondary" type="button" disabled>Gerar link Pix</button>
-    </article>
-    <article class="pix-method-card">
-      <span class="pix-method-icon">▦</span><h4>QR Code Pix</h4>
-      <p>O público poderá escanear o código na tela e pagar pelo aplicativo do banco.</p>
-      <button class="button secondary" type="button" disabled>Gerar QR Code</button>
-    </article>
-  </div>
-  <p class="notice">Link público e QR real ainda indisponíveis. O QR Sandbox, quando autorizado pela Pagnovo, aparece na área de testes acima.</p>
-</div><p class="notice">Modo demonstração: não gera QR Code, cobrança nem transferência real.</p></article>
-<article class="panel"><div class="panel-heading"><h3>Carteira do streamer</h3><span class="mini-status">DEMO</span></div><div class="metric"><strong id="walletAvailable">R$ 0,00</strong><span>Saldo disponível · demonstração</span></div><div class="metric"><strong id="walletPending">R$ 0,00</strong><span>Saldo pendente · demonstração</span></div><label>Valor do saque simulado (R$)<input id="demoWithdrawAmount" type="number" min="0.01" max="10000" step="0.01" value="5"></label><button class="button secondary" id="withdrawRequest" type="button" disabled>Simular saque</button><p id="demoWithdrawStatus" class="muted" role="status">Não solicite dados bancários: apenas teste local.</p><p class="notice">Saques serão habilitados após aprovação da conta NEXLIVE e integração segura com o provedor. O titular precisa manter o CPF/CNPJ como chave Pix no seu banco.</p><div class="demo-ledger"><div class="panel-heading"><h4>Histórico de teste</h4><button class="button ghost" id="clearDemoWallet" type="button">Limpar teste</button></div><p class="notice">Valores fictícios, salvos apenas neste aparelho. Apoios e saques simulados não representam pagamentos recebidos.</p><div id="demoLedgerList" class="demo-ledger-list"><span class="muted">Nenhum apoio simulado ainda.</span></div></div></article>
-<article class="panel"><h3>Taxas NEXLIVE</h3><div class="metric"><strong>2%</strong><span>Todas as doações, sem faixa de isenção</span></div><div id="feeBreakdown" class="result">Apoio de R$ 5,00: taxa de R$ 0,10 e repasse previsto de R$ 4,90, antes de eventual custo adicional do provedor.</div><p class="notice">Política planejada do NEXLIVE, não aplicada pelo Pagnovo nesta versão. A taxa efetiva e a margem líquida dependem dos custos do provedor.</p></article>
-<article class="panel"><h3>Como funciona o saque</h3><ol class="pix-steps"><li>O streamer passa pela verificação financeira do provedor.</li><li>As doações confirmadas entram no saldo individual.</li><li>Ao solicitar saque, informa a chave Pix aceita pelo provedor.</li><li>O NEXLIVE acompanha o status até a confirmação.</li></ol><p class="notice">Na modalidade de subcontas Pagnovo, o saque é limitado ao Pix do próprio titular (CPF/CNPJ); não é qualquer chave de terceiros.</p></article>
-</div>
-</section>
 <section class="tab-panel" id="tab-ai" role="tabpanel" aria-labelledby="btn-ai" hidden>
 <article class="panel nex-ai-panel">
   <div class="nex-ai-heading"><span class="nex-ai-symbol" aria-hidden="true">✦</span><div><h3>NEX AI</h3><p class="muted">Copiloto do streamer</p></div><span class="mini-status" id="aiModeStatus">GUIA LOCAL</span></div>

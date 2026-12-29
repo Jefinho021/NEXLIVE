@@ -1,10 +1,10 @@
 const assert=require("node:assert/strict"),path=require("node:path"),fs=require("node:fs"),vm=require("node:vm");
 const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
 const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+assert.doesNotMatch(html+app,/nexpix|pagnovo|tab-pix|demoWallet|\bpix\b/i);
 const expected={
  "tab-record":["prepareRecord","recordBtn","pauseRecord","stopRecord","recordLibrary"],
  "tab-lives":["server","streamKey","startLive","liveQuickState","customDestinationList"],
- "tab-pix":["pagnovoCreate","walletAvailable","donation"],
  "tab-scenes":["sceneStudio","sceneApply","liveFacecam","overlayFile","overlayAlert"],
  "tab-link":["lanHostCode","lanGuestCode","createRoom","joinRoom"],
  "tab-monitor":["micVolume","gameVolume","liveActualFps","thermalState","liveState"],
@@ -17,7 +17,7 @@ const expected={
 const tabs=[...html.matchAll(/<button[^>]*class="main-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map(x=>x[1]);
 const panels=[...html.matchAll(/<section[^>]*class="tab-panel[^"]*"[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/section>/g)];
 assert.ok(!html.includes("tab-plans"),"Planos removidos");
-assert.equal(tabs.length,11);assert.equal(panels.length,11);
+assert.equal(tabs.length,10);assert.equal(panels.length,10);
 assert.ok(!/class="quick-(?:actions|card|icon)\b/.test(html),"Os atalhos duplicados não devem aparecer na tela inicial");
 assert.ok(html.includes('href="#studioMenu"')&&html.includes('id="studioMenu"'),"Menu Áreas deve continuar acessível");
 assert.ok(panels.find(x=>x[1]==="tab-lives")[2].includes("Multistream · Destinos"),"Multistream deve continuar em Lives");
@@ -44,4 +44,4 @@ assert.equal(ctx.nav.activate("missing"),false);
 tabNodes[0].events.keydown({key:"End",preventDefault(){}});
 assert.equal(panelNodes.find(x=>!x.hidden).id,tabs.at(-1));
 assert.ok(tabNodes.at(-1).focused);
-console.log("PASS: onze áreas, IDs sem duplicação, atalhos válidos, controles no painel correto e navegação/teclado.");
+console.log("PASS: dez áreas, IDs sem duplicação, atalhos válidos, controles no painel correto e navegação/teclado.");

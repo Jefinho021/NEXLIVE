@@ -12,24 +12,18 @@ Abra o arquivo `index.html` no navegador. Não precisa instalar dependências.
 - Seletor visual de destinos: Kick, Twitch, YouTube Live, TikTok LIVE, Facebook Live, Instagram Live, X, Rumble, Trovo, LinkedIn Live, Telegram e Bilibili.
 - Cadastro local de destinos RTMP/RTMPS personalizados (não envia vídeo e não persiste chaves).
 - Estúdio NEXLIVE Capture com captura de tela via APIs do navegador quando suportadas, pausa/finalização, download WebM e biblioteca persistente local (IndexedDB) com exclusão de gravações.
-- NEX Pix com painel demonstrativo de carteira, saldo pendente/disponível, taxas e fluxo de saque (sem movimentação real).
 - Prévia do NEX AI com sugestões fixas.
 - Seletor visual do NEX PET.
 
 ## Importante
-Esta é uma **interface MVP**, não um serviço de streaming em produção. Ainda não há ingestão/retransmissão RTMP, integração com plataformas, captura nativa Android por MediaProjection, IA conectada, pagamentos Pix, split ou saques. A gravação WebM do painel depende do suporte do navegador e da permissão de compartilhamento de tela; a biblioteca local usa armazenamento do navegador e pode ser apagada pelo sistema. Isso não substitui a captura nativa no APK. Não coloque chaves reais no site.
+Esta é uma **interface MVP**, não um serviço de streaming em produção. Ainda não há ingestão/retransmissão RTMP, integração com plataformas, captura nativa Android por MediaProjection, IA conectada. A gravação WebM do painel depende do suporte do navegador e da permissão de compartilhamento de tela; a biblioteca local usa armazenamento do navegador e pode ser apagada pelo sistema. Isso não substitui a captura nativa no APK. Não coloque chaves reais no site.
 
 ## Próximas etapas técnicas
 1. Backend seguro para contas e chaves RTMP.
 2. Servidor de ingestão e retransmissão de vídeo.
 3. Aplicativo/encoder para captura de gameplay Android; para PC, integração inicial com OBS.
 4. Multistream: implementar relay de saída por destino, gestão segura de chaves no backend, monitoramento por plataforma e integrações oficiais/RTMP respeitando permissões e elegibilidade de cada conta.
-5. Integração NEX Pix com provedor, webhooks assinados, KYC, conciliação, saldo por streamer e saques protegidos. A documentação atual da Pagnovo descreve subcontas: o saldo é individual, a plataforma opera a API e a margem da plataforma é separada. Saque de subconta padrão é restrito à chave Pix do próprio CPF/CNPJ do streamer; não aceita chave de terceiros. O cadastro de pessoa física exige data de nascimento de 18 anos ou mais. As taxas comerciais precisam ser negociadas e confirmadas antes de ativar produção.
-6. Aplicativo desktop opcional para o overlay animado NEX PET e captura de teclado com consentimento.
-
-## Regra de taxa NEXLIVE (definida, ainda não ativa em produção)
-- Todos os apoios: 2% NEXLIVE, calculados em centavos e arredondados ao centavo mais próximo. Margem líquida sujeita ao custo do provedor.
-A viabilidade depende das tarifas do provedor, custos, tributos, chargebacks e regras de pagamento.
+5. Aplicativo desktop opcional para o overlay animado NEX PET e captura de teclado com consentimento.
 
 Projeto em desenvolvimento.
 
@@ -76,14 +70,14 @@ O workflow `.github/workflows/deploy-pages.yml` publica somente os arquivos da i
 4. Quando o deploy terminar, abra o endereço exibido no job de publicação.
 5. No Android/Chrome, abra o endereço, toque no menu ⋮ e escolha **Instalar app** ou **Adicionar à tela inicial**.
 
-A versão PWA instala a interface e mantém os arquivos públicos em cache. Ela não ativa transmissões RTMP, pagamentos Pix reais, login de usuários ou saques.
+A versão PWA instala a interface e mantém os arquivos públicos em cache. Ela não ativa transmissões RTMP ou login de usuários.
 
 
 ## NEXLINK Wi-Fi e multistream Android (beta)
 
 - Para câmera remota, conecte dois Android à mesma rede Wi-Fi privada. Gere o código no celular principal, ative NEXLINK e inicie a live; no segundo, cole o código e envie a câmera, mantendo o app aberto. A conexão local usa código aleatório de 128 bits, autenticação por HMAC e quadros JPEG protegidos por AES-GCM. Não é um serviço de internet/TURN; redes com isolamento de clientes podem impedir a conexão. Vídeo de baixa taxa (~8 FPS), sem áudio remoto; posição é controlada pelo painel de facecam. Câmera local e remota são mutuamente exclusivas. O código não é persistido.
 - Multistream nativo: endereço principal mais até dois RTMP/RTMPS personalizados. O encoder de hardware é compartilhado; o bitrate de envio total cresce com o número de destinos. Cada destino tem estado/reconexão individual. As chaves ficam na memória da sessão. As caixas de plataforma são apenas planejamento, não substituem credenciais/destinos.
-- Ambas as integrações precisam de validação com aparelhos físicos e destinos de teste. O NEXLINK WebRTC avançado continua dependendo de WSS externo. Não foi habilitado Pagnovo em produção nem saque real.
+- Ambas as integrações precisam de validação com aparelhos físicos e destinos de teste. O NEXLINK WebRTC avançado continua dependendo de WSS externo.
 
 ## Atualização do estúdio — gravação e desempenho
 - Android: controles de pausa/retomada, silenciar/reativar microfone e finalizar na notificação do serviço de captura. Isso não é uma bolha sobre o jogo; não acrescenta marca-d'água. O cronômetro desconta as pausas. A cópia para Filmes/NEXLIVE mantém a notificação de salvamento ativa; se a publicação na galeria falhar, o MP4 continua no armazenamento privado.
@@ -91,10 +85,10 @@ A versão PWA instala a interface e mantém os arquivos públicos em cache. Ela 
 - Monitor: FPS do encoder, resolução, bitrate, descarte de quadros e estado térmico reportado pelo Android 10+. Não mede a temperatura específica da CPU nem promete 120 FPS.
 - Mixer da gravação Android compartilhado com o mixer de live. No navegador, duas fontes de áudio autorizadas são mescladas em uma pista quando possível; sem autorização, o painel avisa o que está indisponível.
 - Otimização: uma única consulta de status ao plugin, sem consultas recorrentes em segundo plano; menos redimensionamentos do canvas NEXLINK; menos gravações síncronas da configuração de cenas; cache PWA versionado e restrito aos arquivos públicos. A economia real varia por aparelho.
-- RTMP, câmera física, áudio interno, NEXLINK e desempenho em jogo ainda exigem testes em Android real e destinos autorizados. Nenhuma alteração na integração financeira ou nas taxas nesta atualização.
+- RTMP, câmera física, áudio interno, NEXLINK e desempenho em jogo ainda exigem testes em Android real e destinos autorizados.
 
 ## Áreas do estúdio
-O menu possui onze áreas independentes: Gravação (incluindo biblioteca), Lives (RTMP/RTMPS, multistream e iniciar/parar), NEXPIX, Cenas (layout, fontes, facecam, overlays e alertas), NEXLINK (Wi-Fi e WebRTC), Áudio e monitor (mixer e telemetria), Chat da live, Comunidade, Ferramentas, NEX PET e NEX AI. A navegação conserva os elementos da interface no DOM, sem reiniciar uma gravação ou live ao trocar de área. Os atalhos interligam os controles relacionados. O cabeçalho tem o atalho Áreas para voltar rapidamente ao menu.
+O menu possui dez áreas independentes: Gravação (incluindo biblioteca), Lives (RTMP/RTMPS, multistream e iniciar/parar), Cenas (layout, fontes, facecam, overlays e alertas), NEXLINK (Wi-Fi e WebRTC), Áudio e monitor (mixer e telemetria), Chat da live, Comunidade, Ferramentas, NEX PET e NEX AI. A navegação conserva os elementos da interface no DOM, sem reiniciar uma gravação ou live ao trocar de área. Os atalhos interligam os controles relacionados. O cabeçalho tem o atalho Áreas para voltar rapidamente ao menu.
 
 ## Painel de gravação sobre o jogo (Android, beta)
 Na área Gravação, **Mostrar painel sobre o jogo** vem marcado por padrão e pode ser desativado. Toque em Autorizar sobreposição, selecione NEXLIVE nas configurações e retorne ao app. Use Testar painel para conferir uma janela temporária de 15 segundos sem gravar. O Android é consultado novamente ao retornar da autorização; durante uma gravação, Mostrar painel ativo e a notificação também permitem reabrir a janela mesmo se não foi solicitada inicialmente. Autorize a facecam antes de iniciar se quiser ligá-la durante uma sessão. Prepare a captura e toque em Gravar. O painel compacto expande com ⋯; a alça arrasta e Bloquear trava apenas a posição. Ocultar remove a janela; reabra com Painel na notificação ou Mostrar painel ativo no estúdio. O aplicativo não usa serviço de acessibilidade nem monitora entradas de outros apps.
@@ -111,12 +105,6 @@ Na área Gravação, **Mostrar painel sobre o jogo** vem marcado por padrão e p
 4. Aguarde RTMP CONECTADO e confira o vídeo/áudio no Studio, de preferência em outro aparelho. A conexão do encoder não comprova publicação nem visibilidade. Finalize pelo aplicativo ou notificação e encerre no Studio, se necessário.
 5. Por segurança e desempenho, o modo de teste usa um destino e não aplica facecam/mascote/cenas personalizadas/NEXLINK nem gravação simultânea. Para usar as outras funções, escolha Configuração manual. As cenas existentes são preservadas.
 
-## NEXPIX — financeiro (Sandbox)
-- Regra confirmada: 2% em todos os apoios, inclusive R$ 5,00 e valores inferiores; arredondamento ao centavo mais próximo. A taxa do vendedor não é necessariamente a margem líquida da plataforma após o custo Pagnovo. A carteira local é uma simulação sem movimentação real, com apoios e saques em centavos, sem dados bancários.
-- No app autenticado: abra NEXPIX, toque em Verificar integração, confira a taxa retornada pela Pagnovo e use Aplicar 2% no Sandbox quando necessário. A função aplica somente PIX 2%, valor fixo zero, na subconta de teste vinculada ao usuário; exige a permissão Pagnovo `manageSubAccount`. Não altera taxas de saque nem produção.
-- Consulte saldo disponível, pendente, bloqueado e reserva, cobranças e extrato dos últimos 31 dias (20 registros/página); nenhum nome/documento de pagador é retornado ao cliente. Uma referência não secreta de cobrança de teste por usuário permanece no aparelho para recuperação; nenhum QR ou código Pix é persistido por NEXPIX. Novos testes exigem novo identificador, e iniciar outro não cancela o anterior.
-- A Pagnovo havia informado Pix indisponível na subconta de teste. É preciso habilitar com o suporte e validar de ponta a ponta; criação de link público, cobranças e saques de produção continuam bloqueados. A habilitação de produção exige aprovação do provedor, tarifas efetivas, checkout público, conciliação, webhooks e segurança de saque. Não use chaves reais de pagamento para testar.
-- Testes locais: `node scripts/test-nexpix.js` (Node 24 para API mockada). Nenhum pagamento real ou acesso de teste ao provedor é feito por esse script.
 
 
 ## Comunidade NEXLIVE
@@ -127,7 +115,7 @@ Na área Gravação, **Mostrar painel sobre o jogo** vem marcado por padrão e p
 
 
 ## Ferramentas do criador — beta gratuito
-- Perfis por jogo: até 12 por conta/aparelho; salve e restaure qualidade, FPS alvo, bitrate, orientação e modo de áudio para live e gravação. O destino, chave RTMP, tokens, Pix e dados pessoais de pagamento ficam fora dos perfis. A aplicação é bloqueada durante a captura. O backup JSON aceita somente o formato e campos previstos; importação preserva nomes existentes. Backup é manual/local, não em nuvem.
+- Perfis por jogo: até 12 por conta/aparelho; salve e restaure qualidade, FPS alvo, bitrate, orientação e modo de áudio para live e gravação. O destino, chave RTMP e tokens ficam fora dos perfis. A aplicação é bloqueada durante a captura. O backup JSON aceita somente o formato e campos previstos; importação preserva nomes existentes. Backup é manual/local, não em nuvem.
 - Kit de cenas: quatro layouts originais (Foco competitivo, Facecam destaque, Neon inicial e Pausa noturna) editáveis, criados como novas cenas até o limite existente de oito. Nenhuma câmera ou live é acionada pelo modelo. Para transmitir as cenas, use a configuração manual da live.
 - Checklist pré-live: validação de formato do destino/chave sem enviar dados, qualidade, estimativa de upload com margem de 50% para até três destinos, confirmação do teste privado YouTube e conflitos de câmera. Não mede a velocidade, não confirma credenciais ou permissões e não inicia uma transmissão.
 - Relatórios: a rotina nativa de métricas existente acumula amostras de FPS codificados, bitrate enviado, pico de descarte e pico térmico a cada sessão RTMP, inclusive enquanto o estúdio está em segundo plano. Sem outro timer, sem upload de telemetria. O app salva até 20 sessões concluídas no aparelho, vinculadas à conta que solicitou o início. Média de bitrate usa amostras conectadas com bitrate informado, e FPS não mede o jogo. Sessões muito curtas podem não ter amostras; se o serviço/processo for encerrado antes de o relatório ser consultado, ele pode não ser recuperado. Nenhuma métrica de espectadores é coletada.

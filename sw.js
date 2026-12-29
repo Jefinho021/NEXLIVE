@@ -1,4 +1,4 @@
-const CACHE = "nexlive-shell-v20";
+const CACHE = "nexlive-shell-v21";
 const FILES = ["./", "./index.html", "./style.css", "./app.js", "./auth.js", "./auth-config.js", "./nex-pet.js", "./manifest.webmanifest", "./assets/nexlive-icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));

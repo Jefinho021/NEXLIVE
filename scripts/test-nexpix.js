@@ -1,12 +1,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
 const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
-const ctx={};vm.runInNewContext(app.slice(app.indexOf("// NEXPIX: integer cents"),app.indexOf("// Visual scene editor"))+"\nthis.split=nexPixSplit;this.parse=nexPixCents;",ctx);
-for(const [amount,cents,fee,net] of [["0.01",1,0,1],["0.25",25,1,24],["1",100,2,98],["5",500,10,490],["5,25",525,11,514],["50",5000,100,4900],["10000",1000000,20000,980000]]){
-  assert.equal(JSON.stringify(ctx.split(amount)),JSON.stringify({amount:cents,fee,net}));
-}
-for(const invalid of ["0","-1","1.001","1e2","Infinity","10000.01","",null])assert.equal(ctx.split(invalid),null);
-for(const id of ["pagnovoStatement","pagnovoTransactions","pagnovoApplyFee","pagnovoHistoryNext","pagnovoBlocked","pagnovoReserve","demoWithdrawAmount","withdrawRequest"])assert.ok(html.includes('id="'+id+'"'),id);
+assert.doesNotMatch(html+app,/nexpix|pagnovo|tab-pix|demoWallet|\bpix\b/i);
 const ts=fs.readFileSync(path.join(__dirname,"../supabase/functions/nexpix/index.ts"),"utf8").replace(/^import QRCode.*\n/,"");
 const transform=require("node:module").stripTypeScriptTypes;
 if(!transform){console.log("PASS: taxa e controles locais. Use Node 24 para testes da API mockada.");process.exit(0);}
@@ -55,5 +50,5 @@ async function call(body,token="owner",expected=200){
  await call({action:"create",requestId:reference,amount:500});assert.equal(calls.filter(x=>x[1]==="POST").length,posts);
  state="APPROVED";assert.equal((await call({action:"status",requestId:reference})).transaction.pixCode,"");
  assert.ok(!calls.some(x=>x[0].includes(other)));
- console.log("PASS: 2% centavos, autenticação, isolamento por subconta, recusa de produção/saque, taxa Sandbox fixa, extrato, remoção de dados pessoais, Pix bloqueado e reutilização de referência.");
+ console.log("PASS: Sandbox isolado do app, autenticação, isolamento por subconta, recusa de produção/saque, taxa Sandbox fixa, extrato, remoção de dados pessoais, Pix bloqueado e reutilização de referência.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

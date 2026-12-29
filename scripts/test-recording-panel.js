@@ -58,3 +58,7 @@ async function flow(){
  console.log("PASS: fluxo simulado da autorização recusada/concedida, teste prévio, início e reabertura independente da opção inicial.");
 }
 flow().catch(e=>{console.error(e);process.exitCode=1;});
+
+for(const token of ['bubble.setOnClickListener','if(!moved)v.performClick()', 'dp(52)','Salvar e parar','main.postDelayed(cancelStop,6000)','if(shown&&!closed&&expanded)','restoreAnchor()', 'sheet.setVisibility(expanded?View.VISIBLE:View.GONE)', 'service.panelHiddenByUser()'])assert.ok(panel.includes(token),token);
+assert.equal(panel.match(/service.panelStop\(\)/g).length,1);
+assert.ok(html.includes('Toque no N'));

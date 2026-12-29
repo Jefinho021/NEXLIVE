@@ -65,50 +65,105 @@ final class NexRecordingPanel {
   }
   private TextView text(String content,int sp){TextView t=new TextView(uiContext);t.setText(content);t.setTextColor(WHITE);t.setTextSize(sp);t.setGravity(Gravity.CENTER);return t;}
   private Button button(String content,int color,Runnable action){
-    Button b=new Button(uiContext);b.setText(content);b.setTextColor(WHITE);b.setTextSize(11);b.setAllCaps(false);b.setPadding(dp(4),dp(5),dp(4),dp(5));b.setMinWidth(dp(0));b.setMinimumWidth(0);b.setMinHeight(dp(42));b.setMinimumHeight(dp(42));
+    Button b=new Button(uiContext);b.setText(content);b.setTextColor(WHITE);b.setTextSize(13);b.setAllCaps(false);b.setPadding(dp(4),dp(5),dp(4),dp(5));b.setMinWidth(dp(0));b.setMinimumWidth(0);b.setMinHeight(dp(42));b.setMinimumHeight(dp(42));
     b.setBackground(bg(color,0xff554476,10));b.setOnClickListener(v->{try{action.run();}catch(Exception e){toast("Não foi possível executar esta opção.");}});return b;
   }
   private LinearLayout row(){LinearLayout r=new LinearLayout(uiContext);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
-  private void cell(LinearLayout row,View child,float weight){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(44),weight);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(child,p);}
+  private void cell(LinearLayout row,View child,float weight){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),weight);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(child,p);}
   private WindowManager.LayoutParams windowParams(int width,int height){
     WindowManager.LayoutParams p=new WindowManager.LayoutParams(width,height,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
     p.gravity=Gravity.TOP|Gravity.LEFT;return p;
   }
   private void toast(String info){Toast.makeText(uiContext,info,Toast.LENGTH_SHORT).show();}
+  private TextView bubble;
+  private android.widget.ScrollView sheet;
+  private LinearLayout confirm;
+  private int anchorX,anchorY;
+  private boolean anchored;
+  private final Runnable cancelStop=()->{if(confirm!=null)confirm.setVisibility(View.GONE);};
+  private void restoreAnchor(){
+    boolean wide=screenW()>screenH();
+    android.content.SharedPreferences prefs=uiContext.getSharedPreferences("nex_panel",0);
+    anchorX=Math.round(prefs.getFloat(wide?"xL":"xP",.96f)*Math.max(0,screenW()-dp(52)));
+    anchorY=Math.round(prefs.getFloat(wide?"yL":"yP",.22f)*Math.max(0,screenH()-dp(52)));
+    anchored=true;
+  }
+  private void remember(){
+    boolean wide=screenW()>screenH();
+    uiContext.getSharedPreferences("nex_panel",0).edit()
+      .putFloat(wide?"xL":"xP",anchorX/(float)Math.max(1,screenW()-dp(52)))
+      .putFloat(wide?"yL":"yP",anchorY/(float)Math.max(1,screenH()-dp(52))).apply();
+  }
+  private void collapse(){
+    expanded=false;main.removeCallbacks(tick);main.removeCallbacks(cancelStop);cancelStop.run();updateSize();
+  }
+  private void toggle(){
+    if(expanded){collapse();return;}
+    expanded=true;updateSize();sheet.scrollTo(0,0);refresh();if(service!=null){main.removeCallbacks(tick);main.postDelayed(tick,1000);}
+  }
   private void build(){
-    root=new LinearLayout(uiContext);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(7),dp(6),dp(7),dp(6));root.setBackground(bg(0xf5161426,0xff9866ef,16));
-    toolbar=row();root.addView(toolbar);
-    TextView grip=text("⠿",19);grip.setContentDescription("Arrastar painel");cell(toolbar,grip,.45f);grip.setOnTouchListener(new View.OnTouchListener(){
-      float startX,startY;int originalX,originalY;
+    root=new LinearLayout(uiContext);root.setOrientation(LinearLayout.VERTICAL);
+    bubble=text("N",23);bubble.setTypeface(Typeface.DEFAULT,Typeface.BOLD_ITALIC);
+    bubble.setContentDescription("Abrir controles da gravação");
+    bubble.setBackground(bg(PURPLE,0xff60e8ff,26));
+    bubble.setOnClickListener(v->toggle());
+    bubble.setOnTouchListener(new View.OnTouchListener(){
+      float x,y;int ox,oy;boolean moved;
+      final int slop=android.view.ViewConfiguration.get(uiContext).getScaledTouchSlop();
       public boolean onTouch(View v,MotionEvent e){
-        if(locked){if(e.getAction()==MotionEvent.ACTION_UP)toast("Posição bloqueada. Desbloqueie no menu.");return true;}
-        if(e.getAction()==MotionEvent.ACTION_DOWN){startX=e.getRawX();startY=e.getRawY();originalX=params.x;originalY=params.y;return true;}
-        if(e.getAction()==MotionEvent.ACTION_MOVE){params.x=originalX+(int)(e.getRawX()-startX);params.y=originalY+(int)(e.getRawY()-startY);clamp();return true;}
-        return true;
+        switch(e.getActionMasked()){
+          case MotionEvent.ACTION_DOWN:
+            x=e.getRawX();y=e.getRawY();ox=anchorX;oy=anchorY;moved=false;return true;
+          case MotionEvent.ACTION_MOVE:
+            int dx=Math.round(e.getRawX()-x),dy=Math.round(e.getRawY()-y);
+            if(!moved&&Math.hypot(dx,dy)>slop)moved=true;
+            if(moved&&!locked&&!expanded){anchorX=ox+dx;anchorY=oy+dy;clamp();}
+            return true;
+          case MotionEvent.ACTION_UP:
+            if(!moved)v.performClick();else if(!locked&&!expanded)remember();
+            return true;
+          default:return true;
+        }
       }
     });
-    clock=text("REC 00:00",12);clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);cell(toolbar,clock,1.35f);
-    pause=button("Pausar",PURPLE,()->{service.panelPause();refresh();});cell(toolbar,pause,1.05f);
-    cell(toolbar,button("Finalizar",0xffc63252,()->service.panelStop()),1.1f);
-    cell(toolbar,button("⋯",SURFACE,()->{expanded=!expanded;updateSize();}),.5f);
-    extras=new LinearLayout(uiContext);extras.setOrientation(LinearLayout.VERTICAL);root.addView(extras);
-    boolean wide=screenW()>screenH();
+    root.addView(bubble,new LinearLayout.LayoutParams(dp(52),dp(52)));
+    sheet=new android.widget.ScrollView(uiContext);
+    extras=new LinearLayout(uiContext);extras.setOrientation(LinearLayout.VERTICAL);
+    extras.setPadding(dp(8),dp(6),dp(8),dp(8));extras.setBackground(bg(0xfa111125,0xff8857ef,18));
+    sheet.addView(extras);root.addView(sheet);sheet.setVisibility(View.GONE);
+    toolbar=row();extras.addView(toolbar);
+    clock=text(service==null?"Teste · sem gravação":"REC 00:00",14);
+    clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);cell(toolbar,clock,2);
+    cell(toolbar,button(service==null?"Fechar":"Recolher",SURFACE,service==null?this::close:this::collapse),1);
+    if(service==null){
+      extras.addView(text("Arraste a bolinha para mudar de lugar.",13));
+      cellPreview();return;
+    }
     LinearLayout r=row();extras.addView(r);
+    pause=button("Pausar",PURPLE,()->{service.panelPause();refresh();});cell(r,pause,1);
+    cell(r,button("Finalizar",0xffbc2849,()->{
+      confirm.setVisibility(View.VISIBLE);main.removeCallbacks(cancelStop);main.postDelayed(cancelStop,6000);
+    }),1);
+    confirm=row();extras.addView(confirm);confirm.setVisibility(View.GONE);
+    cell(confirm,button("Cancelar",SURFACE,cancelStop),1);
+    cell(confirm,button("Salvar e parar",0xffbc2849,()->{cancelStop.run();service.panelStop();}),1);
+    r=row();extras.addView(r);
     mic=button("Mic",SURFACE,()->{service.panelMuteMic();refresh();});cell(r,mic,1);
     game=button("Áudio jogo",SURFACE,()->{service.panelMuteGame();refresh();});cell(r,game,1);
     camera=button("Facecam",SURFACE,()->{service.panelCamera();refresh();});cell(r,camera,1);
-    if(!wide){r=row();extras.addView(r);}
-    cell(r,button("Print",SURFACE,()->service.panelScreenshot()),1);
-    cell(r,button("Desenhar",SURFACE,this::draw),1);
-    cell(r,button("Replay 15s",SURFACE,()->service.panelReplay()),1);
+    r=row();extras.addView(r);
+    cell(r,button("Print",SURFACE,()->{collapse();service.panelScreenshot();}),1);
+    cell(r,button("Desenhar",SURFACE,()->{collapse();draw();}),1);
+    cell(r,button("Replay 15s",SURFACE,()->{collapse();service.panelReplay();}),1);
     r=row();extras.addView(r);
     bongo=button("Bongo",SURFACE,()->{service.panelBongo();refresh();});cell(r,bongo,1);
-    performance=button("Desempenho",SURFACE,()->{service.panelPerformance();expanded=false;closeDrawing();updateSize();refresh();});
-    cell(r,performance,1.3f);
-    final Button[] lock=new Button[1];lock[0]=button(locked?"Desbloquear":"Bloquear",SURFACE,()->{locked=!locked;lock[0].setText(locked?"Desbloquear":"Bloquear");});cell(r,lock[0],1.2f);
-    if(!wide){r=row();extras.addView(r);}
-    cell(r,button("Ocultar",SURFACE,()->{service.panelHiddenByUser();hide();toast("Reabra o painel pela notificação do NEXLIVE.");}),1);
-    cell(r,button("Configurações",SURFACE,()->{toast("Qualidade, FPS e bitrate são configurados antes da próxima gravação.");service.panelOpenApp();}),1.5f);
+    performance=button("Modo leve",SURFACE,()->{service.panelPerformance();closeDrawing();collapse();refresh();});cell(r,performance,1);
+    Button lock=button(locked?"Desbloquear":"Bloquear",SURFACE,()->{});
+    lock.setOnClickListener(v->{locked=!locked;lock.setText(locked?"Desbloquear":"Bloquear");});
+    cell(r,lock,1);
+    r=row();extras.addView(r);
+    cell(r,button("Ocultar",SURFACE,()->{service.panelHiddenByUser();hide();toast("Reabra pela notificação ou em Gravação.");}),1);
+    cell(r,button("Configurações",SURFACE,()->{collapse();service.panelOpenApp();}),1);
     r=row();extras.addView(r);
     TextView gameLabel=text("Volume jogo",11);cell(r,gameLabel,1.15f);
     volume=new SeekBar(uiContext);volume.setMax(100);volume.setProgress(service.panelGame());volume.setContentDescription("Volume do áudio interno");volume.setEnabled(service.panelHasGame());
@@ -118,14 +173,10 @@ final class NexRecordingPanel {
       public void onStopTrackingTouch(SeekBar bar){refresh();}
     });cell(r,volume,2);
     settings=text(service.panelQuality(),11);extras.addView(settings);
-    extras.setVisibility(expanded?View.VISIBLE:View.GONE);
   }
-  private void buildPreview(){
-    root=new LinearLayout(uiContext);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(8),dp(6),dp(8),dp(6));root.setBackground(bg(0xf5161426,0xff9866ef,16));
-    LinearLayout r=row();root.addView(r);
-    TextView title=text("NEXLIVE · Teste do painel",13);cell(r,title,2);
-    cell(r,button("Fechar",PURPLE,this::close),1);
-    TextView hint=text("Janela de teste · sem gravação",11);root.addView(hint);
+  private void cellPreview(){
+    LinearLayout r=row();extras.addView(r);
+    cell(r,button("Voltar à bolinha",PURPLE,this::collapse),1);
   }
   boolean show(){
     if(closed){lastError="Painel encerrado";return false;}
@@ -133,12 +184,13 @@ final class NexRecordingPanel {
     if(!Settings.canDrawOverlays(uiContext)){lastError="Sobreposição não autorizada";return false;}
     if(windows==null){lastError="Gerenciador de janelas indisponível";return false;}
     try{
-      if(root==null){if(service==null)buildPreview();else build();}
-      if(params==null){params=windowParams(width(),WindowManager.LayoutParams.WRAP_CONTENT);params.x=dp(8);params.y=dp(56);}
-      params.width=width();
+      if(root==null)build();
+      if(!anchored)restoreAnchor();
+      if(params==null){params=windowParams(width(),WindowManager.LayoutParams.WRAP_CONTENT);}
+      expanded=false;updateSize();
       windows.addView(root,params);shown=true;lastError="";root.post(this::clamp);
       if(service==null){main.postDelayed(this::close,15000);}
-      else{refresh();main.removeCallbacks(tick);main.postDelayed(tick,1000);}
+      else{refresh();main.removeCallbacks(tick);}
       return true;
     }catch(Exception e){
       lastError="Android não abriu a janela ("+e.getClass().getSimpleName()+")";
@@ -147,32 +199,53 @@ final class NexRecordingPanel {
       root=null;shown=false;return false;
     }
   }
-  private int width(){return Math.max(1,Math.min(screenW()-dp(12),dp(expanded?(screenW()>screenH()?720:560):420)));}
+  private int width(){return expanded?Math.max(dp(52),Math.min(screenW()-dp(16),dp(360))):dp(52);}
   private void updateSize(){
-    if(root==null)return;extras.setVisibility(expanded?View.VISIBLE:View.GONE);
-    if(shown){params.width=width();try{windows.updateViewLayout(root,params);root.post(this::clamp);}catch(Exception ignored){}}
+    if(root==null||params==null)return;
+    params.width=width();
+    int available=Math.max(dp(48),screenH()-dp(122));
+    params.height=dp(52)+(expanded?Math.min(dp(service==null?138:378),available):0);
+    sheet.setVisibility(expanded?View.VISIBLE:View.GONE);
+    sheet.setLayoutParams(new LinearLayout.LayoutParams(-1,params.height-dp(52)));
+    LinearLayout.LayoutParams pos=(LinearLayout.LayoutParams)bubble.getLayoutParams();
+    pos.gravity=anchorX>screenW()/2-dp(26)?Gravity.RIGHT:Gravity.LEFT;
+    bubble.setLayoutParams(pos);
+    bubble.setContentDescription(expanded?"Recolher controles":"Abrir controles da gravação");
+    bubble.setText(expanded?"×":service!=null&&service.panelPaused()?"Ⅱ":"N");
+    clamp();
   }
   private void clamp(){
-    if(!shown)return;params.x=Math.max(0,Math.min(params.x,screenW()-params.width));params.y=Math.max(0,Math.min(params.y,screenH()-Math.max(dp(56),root.getHeight())));
-    try{windows.updateViewLayout(root,params);}catch(Exception ignored){}
+    int w=screenW(),h=screenH();
+    anchorX=Math.max(dp(4),Math.min(anchorX,w-dp(56)));
+    anchorY=Math.max(dp(28),Math.min(anchorY,h-dp(100)));
+    params.x=Math.max(0,Math.min(anchorX>w/2-dp(26)?anchorX+dp(52)-params.width:anchorX,w-params.width));
+    params.y=Math.max(dp(24),Math.min(anchorY,h-dp(46)-params.height));
+    if(shown)try{windows.updateViewLayout(root,params);}catch(Exception ignored){}
   }
-  void configurationChanged(){closeDrawing();boolean was=shown;if(was)hide();root=null;params=null;if(was)show();}
+  void configurationChanged(){boolean was=shown;hide();root=null;params=null;anchored=false;if(was)show();}
   boolean visible(){return shown;}
   void hide(){
-    closeDrawing();main.removeCallbacks(tick);if(shown)try{windows.removeView(root);}catch(Exception ignored){}shown=false;if(service!=null)service.panelNotificationChanged();
+    closeDrawing();main.removeCallbacks(cancelStop);cancelStop.run();main.removeCallbacks(tick);if(shown)try{windows.removeView(root);}catch(Exception ignored){}shown=false;if(service!=null)service.panelNotificationChanged();
   }
   void close(){closed=true;hide();main.removeCallbacksAndMessages(null);root=null;}
   void refresh(){
     if(root==null||closed||service==null)return;long sec=service.panelElapsed()/1000;
-    clock.setText(String.format(Locale.US,"%s %02d:%02d",service.panelPaused()?"PAUSA":"REC",sec/60,sec%60));
+    boolean paused=service.panelPaused();
+    if(!expanded){
+      String label=paused?"Ⅱ":"N";
+      if(!label.contentEquals(bubble.getText()))bubble.setText(label);
+      return;
+    }
+    clock.setTextColor(paused?0xffffd16c:0xff62e4ff);
+    clock.setText(String.format(Locale.US,"%s %02d:%02d:%02d",paused?"PAUSA":"REC",sec/3600,(sec/60)%60,sec%60));
     pause.setText(service.panelPaused()?"Retomar":"Pausar");pause.setEnabled(service.panelCanPause());
     mic.setText(service.panelMic()==0?"Mic OFF":"Mic ON");mic.setEnabled(service.panelHasMic());
     game.setText(service.panelGame()==0?"Jogo OFF":"Jogo "+service.panelGame()+"%");game.setEnabled(service.panelHasGame());if(volume!=null&&!volume.isPressed())volume.setProgress(service.panelGame());
     camera.setText(service.panelCameraOn()?"Facecam ON":"Facecam");camera.setEnabled(service.panelCameraAllowed());
     bongo.setText(service.panelBongoOn()?"Bongo ON":"Bongo");
-    performance.setText(service.panelPerformanceOn()?"Leve ON":"Desempenho");
+    performance.setText(service.panelPerformanceOn()?"Leve ON":"Modo leve");
   }
-  private final Runnable tick=new Runnable(){public void run(){if(shown&&!closed){refresh();main.postDelayed(this,1000);}}};
+  private final Runnable tick=new Runnable(){public void run(){if(shown&&!closed&&expanded){refresh();main.postDelayed(this,1000);}}};
   private void draw(){
     if(closed||drawing!=null)return;
     try{
